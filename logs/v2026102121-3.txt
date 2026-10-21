@@ -1,0 +1,95 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 21:52:59 +0800
+批次: hooks-tools-plugins-upgrade
+主任务: 参考 refer/git-rep 升级 hooks、tools、plugins 与 agent 中断恢复
+触发原因: 任务完成
+摘要: 完成 hook 生命周期、plugin 静态审计、插件安装与 resume 闭环升级；严格验证通过并记录并行工作树限制
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — hook 生命周期与完整超时
+- 目标: 保证 agent hook 在外部中断、内部超时和正常完成时都不遗留受控子进程。
+- 操作: `hooks/agent-hook.sh` 增加总超时预算，覆盖目标执行与 JSON 事件落盘；成功普通事件清理遗留进程组，`agent-resume` 保留 detached 例外；清理阶段忽略重复 TERM/INT，继续 KILL 升级；缩小子进程启动与 `active_hook_pid` 赋值之间的信号竞态窗口。
+- 证据: `bash hooks/hooks.test.sh` 27 项全部通过，覆盖硬超时、human/JSON 外部 TERM、成功 hook 后台清理、连续 TERM 和 JSON FIFO 事件写满。
+### S2 — plugin 静态审计 fail-closed
+- 目标: 防止 plugin/hook/MCP manifest 的路径、凭据、JSON 解析和发现上限绕过安装前审计。
+- 操作: 严格拒绝重复 JSON 键、NaN/Infinity 与无效 UTF-8；目录或 manifest 达到上限返回 2；检查 hook/MCP 命令的父目录穿越、绝对路径、符号链接逃逸、MCP env/headers 凭据和常见 runtime 包装命令；终端与 JSON 输出均脱敏并转义控制字符。
+- 证据: `python3 -B tools/plugin-audit.test.py` 15/15 通过；独立审查原始 PoC 均从错误 PASS 转为非零，秘密值未回显。
+### S3 — 恢复、参考与插件安装升级
+- 目标: 保持 429/upstream 中断恢复、子 agent 覆盖、ECC/OMX 固定引用和安装前审计闭环。
+- 操作: 保留既有 `agent-resume.sh`、Codex 状态库/rollout 回退、agent-* 通用命名；安装器继续使用固定 ECC/OMX commit，`--audit-manifest` 在 marketplace 写入前执行 strict 审计。
+- 证据: hook/tools resume 测试、Codex state 7 项、resources 6 项、插件安装器 28 项全部通过；安装器组合 `--audit-manifest ... superpowers` 的 fake Codex 调用记录为空。
+### S4 — 独立审查与降级
+- 操作: 通过 `bin/agent-dispatch.sh` 派发只读审查。
+- 结果: run `20261021T213146.bWn88E` 在 5 分钟硬超时后停止，exit=124，未形成最终报告。
+- 降级: 主 agent 读取该 run 的可观察 PoC 输出，串行修复 hook 后台遗孤、JSON 事件超时、秘密回显、MCP 绕过、扫描截断、非法 JSON 和命令路径逃逸；未无界重试。
+
+## 验证与证据
+- `bash hooks/hooks.test.sh`: 27 项 PASS。
+- `bash hooks/agent-resume.test.sh`: 3 项 PASS。
+- `bash tools/agent-resume.test.sh`: 13 个恢复场景 PASS。
+- `python3 -B tools/agent-codex-state.test.py`: 7/7 PASS。
+- `python3 -B tools/agent-resources.test.py`: 6/6 PASS。
+- `python3 -B tools/plugin-audit.test.py`: 15/15 PASS。
+- `bash plugins/install-recommended.test.sh`: 28 项 PASS。
+- `bash tools/configure-check.test.sh && tools/configure-check.sh`: 全部 PASS，errors=0，仅保留既有无本地 plugin manifest 警告。
+- `bash -n hooks/*.sh hooks/pre-commit hooks/pre-push plugins/*.sh tools/*.sh` 与 `py_compile`: 通过。
+- 临时完整 index: `hooks/check.sh --tracked` 通过 775 个路径、118 个 Shell、12 个 Python、33 个技能清单；完整 form audit 通过。
+- `external manifest scan`: 4 个 manifest、14 个 medium、0 high/critical，默认门槛通过。
+- `form-snapshot-verify.sh --quiet`、`git diff --check`、`git diff --cached --check`: 通过。
+- 残留进程检查: 未发现本任务测试遗留的 notify/hook 子进程。
+- 未提交、未暂存、未推送；未修改用户级 Codex 配置、hook 信任或系统配置。
+
+## 变更与产物
+- hooks: `hooks/agent-hook.sh`、`hooks/check.sh`、`hooks/hooks.test.sh`、README/AGENTS。
+- tools: `tools/plugin-audit.py`、`tools/plugin-audit.test.py`、恢复/状态/资源工具与文档。
+- plugins: `plugins/install-recommended.sh`、测试及 README/AGENTS；ECC 与 OMX 固定提交和审计入口。
+- 参考记录: `refer/git-rep/docs/hooks-tools-plugins-upgrade-20261021.md`。
+- 合规说明: `THIRD_PARTY_NOTICES.md`、submodule 重命名相关记录由并行工作共同形成，未回滚。
+- 权限: `tools/agent-codex-state.test.py` 调整为 0755，以满足 Python 入口门禁。
+
+## 风险、限制与下一步
+- 真实 Git index 仍处于并行会话的 `refer/git-rep/skills` submodule 重命名中间态；完整 form audit 使用临时完成态 index 通过，真实 index 需在迁移收口后重跑。
+- 并行会话新增的 `tools/agent-session-state*` 与 `tools/agent-tui-watch*` 未被本任务修改；其中一个完整临时 index 曾因这些文件的 0644 入口权限失败，不能归因或擅自修正到本任务。
+- `plugin-audit` 是静态风险分类器，不执行命令、不提供沙箱；未知包装器、动态脚本和运行时生成路径仍需人工审查。
+- 下一步仅建议: 并行 submodule 迁移完成后运行完整 index 门禁；需要提交时再由用户明确授权。
+
+## 用户输入指令
+在hooks和tools添加agent辅助工具resume：当agent意外中断（例如" exceeded retry limit, last status: 429 Too Many Requests"）后10秒自动令agent继续被意外中断的任务。
+选择性参考skills/go-on。
+此辅助工具同样适用于被派发的子agent。
+"codex-"系列应修改为更加通用的"agent-"系列。
+吸收refer/git-rep/***skills中对本库有益的内容。
+并行吸收新增refer/git-rep/***skills。
+更改了一个参考子库的命名，参见.gitmodules。
+参考refer/git-rep/***，进一步升级迭代hooks和tools和plugins。
+继续。
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+**改动内容**
+- hook 层现在用一份总超时覆盖目标执行和 JSON 事件写入；外部 TERM/INT、内部超时、成功返回后的后台子进程、重复信号都有受控清理语义。
+- `agent-resume` 仍是唯一 detached 事件，429、重试上限、连接中断和 upstream/reasoning_content 故障恢复路径保持有效，派发子 agent 使用同一 manifest 恢复链。
+- `plugin-audit.py` 已收紧为 fail-closed：严格 JSON、扫描上限报错、路径穿越/绝对路径/符号链接逃逸、MCP 凭据和 runtime 包装命令均会进入发现；终端与 JSON 输出会脱敏。
+- 插件安装器保留 ECC/OMX 固定提交、profile 编排和安装前 `--audit-manifest`，审计分支不会调用 marketplace。
+- hook/tools/plugins README、AGENTS、升级记录与第三方许可说明已同步。
+
+**推理依据**
+- 超时必须覆盖完整 wrapper，否则目标已超时但 JSON FIFO/慢磁盘仍可无限阻塞。
+- 普通成功 hook 的遗留后台进程同样会消耗资源；只有明确标记为 detached 的 `agent-resume` 应允许继续运行。
+- 静态审计器不能因 Python 宽松 JSON、发现上限静默截断或未解析命令路径而给出假 PASS；输出也不能把 manifest 中的凭据回显到终端或 JSON。
+- 路径边界应同时检查声明字段和明显的 executable 路径，但静态审计仍不能替代沙箱。
+
+**验证结果**
+- hooks 27 项、plugin-audit 15 项、插件安装器 28 项、resume 13 项、state 7 项、resources 6 项全部通过。
+- configure-check errors=0；Shell 语法、Python 编译、form snapshot、完整临时 index form audit、git 空白检查均通过。
+- 外部 4 个 manifest 仅有 14 个预期 medium，无 high/critical。
+- 独立只读审查按 5 分钟限制超时（run `20261021T213146.bWn88E`，exit 124）；其可观察 PoC 暴露的问题已由主 agent 串行修复并重新验证，未继续无界重试。
+
+**后续步骤**
+- 等待并行 submodule 重命名和 `agent-session-state`/`agent-tui-watch` 工作收口后，在真实 index 重跑完整门禁。
+- 本次未暂存、提交或推送；如需入库，需要用户明确授权。
+--- report end ---

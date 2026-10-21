@@ -1,0 +1,67 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 21:41:25 +0800
+批次: agent-resume-multiplex
+主任务: 扩展 agent resume 至 Codex、Claude Code 与 OpenCode
+触发原因: 任务完成
+摘要: 统一三系本地会话解析与终态判定；Claude JSONL、OpenCode V1/V2 SQLite 均已接入，真实 401 认证错误不误恢复。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 统一适配层
+- 目标: 将 TUI 空日志下的 resume 会话找回从 Codex 扩展到 Claude Code 与 OpenCode。
+- 实现: 新增 `tools/agent-session-state.py`，统一接收 `--agent codex|claude|opencode`。
+- Codex: 保留 state DB + rollout 查询；旧 `tools/agent-codex-state.py` 改为兼容入口。
+- Claude: 只读扫描项目 JSONL，按首条含 `run_id` 的用户消息、cwd 和创建时间匹配 session，并读取最后一个已完成 turn。
+- OpenCode: 只读 `opencode.db`，同时支持 V1 `session/message/part` 与 V2 `session_v2/session_message`。
+- 恢复链: `tools/agent-resume.sh` 统一加载状态报告，补齐 Codex thread 或 Claude/OpenCode session_id。
+
+### S2 — 判定边界
+- 三系都只依据最新完整 turn 判断瞬时性，较早错误不覆盖后续成功。
+- 保留 429、重试上限、限流、连接中断、5xx、`upstream_error`、`reasoning_content ... passed back` 等恢复信号。
+- 修正真实 Claude 错误 `401 Upstream request failed: Invalid credential` 的误判，不再把认证失败当作 upstream_error 恢复。
+- 原进程存活、lock 未释放、会话不唯一、状态库不可读或查询超时时继续 fail-closed；每个 run 仍只自动恢复一次。
+
+## 验证与证据
+- `python3 tools/agent-session-state.test.py`: 5/5 通过，覆盖 Claude、OpenCode V1、OpenCode V2。
+- `python3 tools/agent-codex-state.test.py`: 6/6 通过，旧 Codex 兼容入口正常。
+- `bash tools/agent-resume.test.sh`: 12 个恢复场景全部通过，含三系 TUI 空日志、401 永久错误、单次限制和超时。
+- `bash bin/agent.test.sh`: 完整 launcher 集成通过。
+- `bash hooks/hooks.test.sh`、`bash hooks/agent-resume.test.sh`、`bash bin/agent-runtime-resume.test.sh`: 通过。
+- `tools/configure-check.sh`: errors=0，仅保留已有 plugin manifest 警告。
+- scoped form audit、snapshot、`bash -n`、`py_compile`、`git diff --check`: 通过。
+- 真实只读回归: Claude run `20261020T110443.AXVJY0` → `64374f89-90ac-4e1b-bb88-7f6cc5f6a875`；OpenCode run `20261021T042926.U09jje` → `ses_ea4fec4cbffe3SayGBiULLJBHn`；Codex run `20261021T193644.4mwdQ6` → `01a15e3f-e541-7c00-b8d3-4bd9643fd6f3`。三例最新终态均未误判为瞬时失败。
+- 未通过项: 完整 form audit 仍因既有 `refer/git-rep/skills` gitlink 与 `.gitmodules` 元数据不一致失败，与本次范围无关。
+
+## 变更与产物
+- 新增: `tools/agent-session-state.py`、`tools/agent-session-state.test.py`。
+- 兼容入口: `tools/agent-codex-state.py`。
+- 修改: `tools/agent-resume.sh`、`tools/agent-resume.test.sh`、`tools/README.md`、`tools/AGENTS.md`、`bin/AGENTS.md`、`hooks/AGENTS.md`、`hooks/README.md`。
+- Git: 未暂存、未提交、未推送；工作树包含其他并发改动。
+
+## 风险、限制与下一步
+- 限制: resume 仍要求 agent 已退出并释放 lock，不会在 TUI 存活时并发启动第二个会话。
+- 限制: Claude JSONL 或 OpenCode DB schema 变化时查询会 fail-closed，需要更新对应适配器。
+- 产物: 先前的 `data/cache/` 诊断探针按禁止删除约束保留。
+
+## 用户输入指令
+不只是适配codex,至少还有claude code与opencode
+
+遇到"■ {\"error\":{\"message\":\"{\\\"error\\\":{\\\"param\\\":null,\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"Upstream request failed: [invalid_request_error] The `reasoning_content` in the thinking mode must be passed back to the API.\"}},\\\"type\\\":\\\"upstream_error\\\"}}\"时也要resume
+
+继续
+
+## Agent 全文报告
+--- report begin ---
+已将 resume 的本地会话恢复从 Codex 专用扩展为三系统一适配：
+
+1. Codex：继续使用 state DB + rollout；`agent-codex-state.py` 保留为兼容入口。
+2. Claude Code：按 `run_id + cwd + created_at` 从项目 JSONL 找回 session，并判断最后一个已完成 turn。
+3. OpenCode：读取 `opencode.db`，兼容 V1 `message/part` 与 V2 `session_message`。
+4. `agent-resume.sh` 现在统一消费三系状态报告；TUI stderr 为空时也能补齐 thread/session。
+5. 你给出的 `upstream_error` / `reasoning_content ... passed back` 仍可恢复；同时修正了真实 `401 Upstream request failed: Invalid credential` 被误判为瞬时错误的问题。
+
+验证通过：三系状态解析器 11/11，resume 集成 12/12，hooks/runtime/完整 launcher、configure-check、scoped form、snapshot 与 diff 检查均通过。真实历史 run 也分别映射到正确的 Codex、Claude 和 OpenCode session。
+
+完整 form audit 唯一失败仍是仓库既有 `refer/git-rep/skills` gitlink 元数据问题，与本次改动无关。未暂存、提交或推送。
+--- report end ---

@@ -1,0 +1,62 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 21:56:51 +0800
+批次: agent-tui-turn-watch
+主任务: 修复 TUI 活进程下的 429 turn 级自动恢复断点
+触发原因: 任务完成
+摘要: 新增三系 TUI turn 终态 watcher；完成 turn 且瞬时失败时宽限复查后 SIGTERM，交由既有单次 resume 链恢复。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 恢复现场与根因
+- 目标: 继续 Codex 会话 01a15e84-a934-78e1-9525-ca3d2838ca20 中因 429 中断的 resume 修复。
+- 证据: 该会话最后一轮在 2026-10-21T13:45:04Z 以 `exceeded retry limit, last status: 429 Too Many Requests` 结束；此前已写入 `turn_state` 部分补丁和 RED 测试，但 `tools/agent-tui-watch.py` 尚不存在。
+- 根因: TUI 在 turn 级 429 后仍保持进程存活，原方案只在 launcher 退出后触发 exit-trap；`agent-resume.sh --check` 因 `agent_alive` 拒绝恢复，因此永远进入不了 resume 链。
+- 修复边界: 只监控当前 turn 的终态；不把用户仍在输入的 TUI 当作已退出进程。
+
+### S2 — 实现
+- `tools/agent-session-state.py`: 三系统一输出 `turn_state=completed|in_progress|unknown`；修正 OpenCode V2 在 assistant 已出现但尚无 idle 时误报 completed 的问题。
+- `tools/agent-tui-watch.py`: 周期读取会话状态；仅当 PID 仍存活、最新 turn 已完成、失败为瞬时故障，且宽限期后复查仍满足条件时发送 `SIGTERM`；加入 PID 启动时间校验、有限运行时长、心跳与 fail-closed。
+- `bin/agent-runtime.sh` / `bin/agent.sh`: 将 watcher 接入 cl/op/co 普通 TUI 前台路径；`AGENT_AUTO_RESUME=0` 与 `AGENT_RESUME_ACTIVE=1` 禁用 watcher，避免恢复循环。
+- 测试: 新增 watcher 的终止、进行中 turn、永久错误和真实 runtime 包装回归；补充三系 turn_state 边界测试。
+- 文档: 同步 `bin/AGENTS.md`、`tools/AGENTS.md`、`tools/README.md` 的 watcher 行为、预算、环境变量和测试入口。
+
+## 验证与证据
+- `python3 tools/agent-session-state.test.py`: 7/7 通过。
+- `python3 tools/agent-codex-state.test.py`: 7/7 通过。
+- `python3 tools/agent-tui-watch.test.py`: 4/4 通过。
+- `bash tools/agent-resume.test.sh`: 13 个恢复场景全部通过。
+- `bash bin/agent.test.sh`: 完整 launcher 集成通过，包含 Codex 429、三系 TUI 参数、恢复和并发边界。
+- `bash hooks/agent-resume.test.sh` 与 `bash bin/agent-runtime-resume.test.sh`: 通过。
+- `bash -n bin/agent.sh bin/agent-runtime.sh tools/agent-resume.sh`、`python3 -m py_compile`: 通过。
+- `tools/configure-check.sh`: errors=0，仅保留既有插件 manifest 警告。
+- `skills/form/scripts/form-audit.sh --root . --strict --quiet --exclude '^refer/'`、`form-snapshot-verify.sh --quiet`、`git diff --check`: 通过。
+- 真实只读回归: run `20261021T205150.lu1FTV` 映射到会话 `01a15e84-a934-78e1-9525-ca3d2838ca20`，输出 `transient_failure=1`、`completion_found=1`、`turn_state=completed`，与 429 终端证据一致。
+- 未验证项: 没有在真实用户 TUI 中再次制造 429；通过 runtime 包装测试覆盖了同 PID、前台命令和 SIGTERM 路径。
+
+## 变更与产物
+- 修改: `bin/agent-runtime.sh`、`bin/agent.sh`、`bin/AGENTS.md`、`tools/AGENTS.md`、`tools/README.md`。
+- 新增: `tools/agent-tui-watch.py`、`tools/agent-tui-watch.test.py`。
+- 续接相关但仍未提交: `tools/agent-session-state.py`、`tools/agent-session-state.test.py`、`tools/agent-codex-state.py`、`tools/agent-codex-state.test.py` 及既有 resume 改动。
+- Git: 未暂存、未提交、未推送；工作树包含其他并发任务改动。
+
+## 风险、限制与下一步
+- 限制: watcher 依赖本地 Codex/Claude/OpenCode 会话存储；状态不可读时保持运行，不会猜测性终止。
+- 限制: 默认 watcher 最长运行 24 小时，可用 `AGENT_TUI_WATCH_MAX_RUNTIME` 调整。
+- 下一步: 后续如再出现 429，检查 run 目录 `tui-watch.log` 是否记录 `detected` 与 `terminate`，并确认 `resume-hook.log` 进入单次恢复。
+
+## 用户输入指令
+resume 01a15e84-a934-78e1-9525-ca3d2838ca20
+继续
+继续
+
+## Agent 全文报告
+--- report begin ---
+已续接并修复目标会话中的 429 恢复断点。
+
+根因是 TUI 在 turn 级 429 后仍存活：原有 recovery 只在 launcher 退出后触发，而 `agent-resume.sh` 因进程仍活着返回 `agent_alive`，所以不会进入 resume。新实现增加了三系通用的 TUI turn watcher：只有当最新 turn 已结束、失败被确认是瞬时错误、宽限期后复查仍未变化时，才发送 `SIGTERM`，随后正常 exit-trap 会调度既有单次 resume。新 turn 进行中、永久错误、状态不可读或恢复中的 run 都不会被终止。
+
+验证结果：三系解析器 7/7、Codex 状态兼容测试 7/7、watcher 4/4、resume 集成 13/13，完整 launcher、hooks、runtime、语法、编译、configure-check、scoped form、snapshot 和 diff 检查均通过。真实目标会话现在输出 `turn_state=completed`、`transient_failure=1`，与原始 429 终态一致。
+
+改动与验证结果均未提交、未推送；工作树中还有其他并发任务改动被保留。日志见本文件。
+--- report end ---

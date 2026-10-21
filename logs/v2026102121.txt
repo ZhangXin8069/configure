@@ -1,0 +1,70 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 21:23:20 +0800
+批次: agent-resume-optimization
+主任务: 优化本库 agent resume：TUI thread 找回与上游协议错误恢复
+触发原因: 任务完成
+摘要: 新增 Codex state DB/rollout 只读回退，补齐 TUI thread 与瞬时性证据；识别 upstream_error/reasoning_content 错误，同时维持退出一致性、硬超时与单次恢复边界。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 根因与方案
+- 目标: 让 Codex TUI 在 stderr 为空、manifest 无 thread_id，或出现上游 `reasoning_content` 协议错误时仍可进入受控 resume。
+- 诊断: `agent-resume.sh` 原先只扫描 `agent.log`，但 TUI 错误可能只写入终端与 Codex rollout；原有瞬时错误集合也未覆盖嵌套 `upstream_error`。
+- 方案: 新增只读 `tools/agent-codex-state.py`，按 `run_id + cwd + created_at` 查询 `state_*.sqlite`，验证 rollout 位于 Codex home 内，并仅检查最后一个 `task_complete`；不修改 Codex 状态或用户配置。
+- 保护: 查询默认 5 秒硬超时，状态库/rollout 不可用时 fail-closed；仍要求原进程退出、lock 释放且 run 为 `failed/blocked`。
+
+### S2 — 恢复信号扩展
+- 新增识别的强信号: `upstream_error`、`upstream request failed`、`reasoning_content ... passed back`。
+- 既有信号保持: 429、重试上限、限流、连接中断、超时、5xx 等。
+- 单次边界: `.auto-resume-attempted` 与 `AGENT_RESUME_ACTIVE=1` 保持不变，同类协议错误最多自动恢复一次，不形成循环。
+- 结果: 较早的 429 或上游错误不会覆盖后续正常 `task_complete`；最新正常完成时不会恢复。
+
+### S3 — 实现
+- `tools/agent-codex-state.py`: 动态读取兼容的 state DB 列，限制 cwd 与 10 分钟创建窗口，校验 rollout 路径边界，反向扫描有限字节。
+- `tools/agent-resume.sh`: 一次加载并缓存状态报告，用其补齐 thread 和判断瞬时性；保留日志优先路径。
+- 测试: 增加合成 SQLite/rollout 单测、TUI 空日志 429 集成、嵌套 upstream reasoning_content 集成。
+- 文档: 同步 tools/bin/hooks 的恢复范围、超时、环境变量与依赖说明。
+
+## 验证与证据
+- `python3 tools/agent-codex-state.test.py`: 6/6 通过。
+- `bash tools/agent-resume.test.sh`: 10 个恢复场景全部通过，含 TUI 空日志、嵌套 upstream_error、单次限制、永久认证失败、存活进程、派发子 agent 与超时。
+- `bash hooks/agent-resume.test.sh`: 通过。
+- `bash bin/agent-runtime-resume.test.sh`: 通过。
+- `bash bin/agent.test.sh`: 全量 launcher 集成通过。
+- `bash hooks/hooks.test.sh`: 通过。
+- `tools/configure-check.sh`: errors=0；仅保留已有 plugin manifest 警告。
+- `skills/form/scripts/form-audit.sh --root . --strict --quiet --exclude '^refer/'`: 通过。
+- `skills/form/scripts/form-snapshot-verify.sh --quiet`: 通过。
+- `bash -n`, `py_compile`, `git diff --check`: 通过。
+- 真实只读验证: 用户给出的 UUID 被正确关联到 `20261021T193644.4mwdQ6`；当前活动 run 因无终止 `task_complete` 返回 `completion_found=0`。
+- 未通过项: 完整 form audit 仍因仓库既有 `refer/git-rep/skills` gitlink 与 `.gitmodules` 元数据不一致失败，和本次改动无关。
+
+## 变更与产物
+- 新增: `tools/agent-codex-state.py`、`tools/agent-codex-state.test.py`。
+- 修改: `tools/agent-resume.sh`、`tools/agent-resume.test.sh`、`tools/README.md`、`tools/AGENTS.md`、`bin/AGENTS.md`、`hooks/AGENTS.md`、`hooks/README.md`。
+- 未修改: 用户级 Codex 配置、全局 hook 信任策略、系统配置。
+- Git: 未暂存、未提交、未推送；工作树包含其他并发改动。
+
+## 风险、限制与下一步
+- 限制: resume 仍在 launcher 失败退出并释放 lock 后触发；进程仍存活时不会并发启动第二个会话。
+- 限制: state DB 列或 Codex 存储布局若未来变化，查询会 fail-closed，需要更新解析器。
+- 限制: 官方 OpenAI 文档站点在本环境返回 HTTP 403，行为依据本机 Codex 0.154 CLI schema、真实 state DB 与 rollout 验证。
+- 产物: 诊断探针保留在未跟踪的 `data/cache/` 下，按当前禁止删除约束未清理。
+
+## 用户输入指令
+继续优化本库resume功能
+
+遇到"■ {\"error\":{\"message\":\"{\\\"error\\\":{\\\"param\\\":null,\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\\"Upstream request failed: [invalid_request_error] The `reasoning_content` in the thinking mode must be passed back to the API.\"}},\\\"type\\\":\\\"upstream_error\\\"}}\"时也要resume
+
+## Agent 全文报告
+--- report begin ---
+已完成 resume 优化。现在有两层能力：
+
+1. Codex TUI 的 `agent.log` 为空或 manifest 没有 `thread_id` 时，`tools/agent-codex-state.py` 会只读查询 Codex `state_*.sqlite` 和 rollout，以 `run_id + cwd + created_at` 精确找回 thread，并只用最后一个 `task_complete` 判断失败是否可恢复。查询有 5 秒硬超时、路径边界检查，异常时 fail-closed。
+2. 瞬时错误范围新增 `upstream_error`、`upstream request failed` 和 `reasoning_content ... passed back`，覆盖你给出的嵌套上游协议错误。既有 429、重试上限、限流和连接中断检测保持不变。
+
+恢复仍遵守原有安全边界：原 agent 必须已退出并释放 lock，run 必须为 `failed/blocked`，且每个 run 只自动尝试一次。原进程仍存活时不会并发启动第二个会话；较旧的 429/上游错误也不会覆盖后续正常完成。
+
+验证通过：状态解析器 6/6，恢复集成 10/10，hooks、runtime、完整 launcher、configure-check、scoped form audit、snapshot 与 diff 检查均通过。完整 form audit 唯一失败仍是仓库既有 `refer/git-rep/skills` gitlink 元数据问题，与本次改动无关。未暂存、提交或推送。
+--- report end ---

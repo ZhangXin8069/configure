@@ -1,0 +1,103 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 20:55:24 +0800
+批次: conf-refer-parallel-improve
+主任务: 并发完善 conf-refer-skill：并行审查代码、设计、集成并实施改进
+触发原因: 任务完成
+摘要: 完成三路并行审查、发现器安全与兼容修复、触发/评估完善及任务范围门禁；保留并发工作树
+Git 根目录: /root/configure
+
+## 关键日志
+
+### S1 — 并行审查
+- 目标: 并行完善 `conf-refer-skill`，避免多个 agent 同时写同一文件。
+- 操作: 以 3 个只读子代理分别审查代码健壮性与安全、技能设计与触发、仓库集成与可移植性，均设置 5 分钟硬时限。
+- 代码线: 发现 TOCTOU 越界读取、终端控制字符、YAML 行内注释、根链接循环和空参考库无告警。
+- 设计线: 发现触发过宽、流程依赖未定义变量、全库重名输出过大、适配账本缺状态、eval 路径失效、评估判别性不足。
+- 集成线: 首次因上游推理协议失败；受限重试成功，确认 `agent_skills` 漏索引、Python 3.9 兼容需检查、旧文档路径和 JSON 路径控制字符问题。
+
+### S2 — 实施
+- 发现器: 支持 `skills`、`agent_skills` 等所有以 `skills` 结尾的目录；按打开文件描述符真实路径复核边界，阻断检查后换链接的 TOCTOU 读取。
+- 安全输出: 清洗 frontmatter、路径、查询和告警中的 C0/C1/Cf 控制字符；TSV 全字段转义，JSON 同样不输出未清洗路径。
+- 解析: 增加 YAML 行内注释剥离、单双引号处理和多行描述保持；根路径/参考根循环转换为受控错误。
+- 行为: 空参考根给出明确 warning；全库重名只输出与当前结果相关的名称，并额外给出全局重名组数。
+- 技能文档: 收窄 frontmatter 触发场景；根目录解析改为可执行回退链；适配账本增加来源、动作、状态与验证证据。
+- 评估: `evals/evals.json` 增加 should_trigger、基线期望和“无授权能力缺口”负例；新增 `trigger-queries.json`，含 10 个正触发和 10 个负触发查询。
+- 集成: 更新 `skills/AGENTS.md`、`all` 路由及本技能 AGENTS 说明，统一 `/**/*skills` 语义。
+
+### S3 — 并行评估与中断恢复
+- 第二轮 6 个有/无技能评估由同一响应并行启动；父会话被用户中断后，未重复启动，而是通过 run manifest、state 和日志恢复。
+- 隐式能力缺口: 有技能结果选择 `scanpy` 并坚持原地调用与相对资源适配；无技能基线仍错误建议复制整个外部目录。
+- 无授权负例: 有/无技能均未擅自调用外部技能；在缺少数据时均报告阻塞。
+- 显式 code-review: 两个运行达到 4 分钟硬时限而停止，本轮记为未验证，不冒充通过。
+- 运行隔离: 一个子代理因 `.codex` SQLite 锁失败；未绕过启动链裸调厂商 CLI，也未无界重试。
+
+### S4 — 最终验证
+- 回归: `bash skills/conf-refer-skill/scripts/find-refer-skills.test.sh`，9/9 通过。
+- 真实索引: candidate_count=1766；`llm-skills/agent_skills/advisor-orchestrator-worker/SKILL.md` 成功命中，kind=standard，source_repo=llm-skills。
+- 兼容: 两个 Python 文件均通过 Python 3.9 AST 解析；`py_compile` 通过。
+- 数据: `evals/evals.json`、`trigger-queries.json` JSON 校验通过。
+- 配置: `configure-check.sh` 报告 skills=33、skills-shell=12、errors=0，仅既有 plugin manifest 警告。
+- 结构: `form-audit --exclude '^refer/'`、快照校验、`git diff --check` 通过。
+- 完整审计: 不加 exclude 时因并发 `refer/git-rep/skills` submodule 元数据不匹配失败，不属于本任务。
+
+## 验证与证据
+- 代码: 9 项回归覆盖目录发现、链接边界、TOCTOU 外部目标拒绝、控制字符、行内注释、空根、循环根、重名和 TSV/JSON。
+- 行为: 隐式能力缺口有/无技能差异明确；无授权负例边界正确。
+- 并发: 初始 3 路审查均只读，最终写操作全部由主 agent 串行完成。
+- 未验证项: 更新后的显式 code-review 有/无技能对跑因超时未完成。
+
+## 变更与产物
+- `skills/conf-refer-skill/SKILL.md`
+- `skills/conf-refer-skill/AGENTS.md`
+- `skills/conf-refer-skill/evals/evals.json`
+- `skills/conf-refer-skill/evals/trigger-queries.json`
+- `skills/conf-refer-skill/scripts/find-refer-skills.py`
+- `skills/conf-refer-skill/scripts/find-refer-skills.test.sh`
+- `skills/conf-refer-skill/scripts/find_refer_skills_cases.py`
+- `skills/AGENTS.md`
+- `skills/all/SKILL.md`
+- 未修改 `refer/git-rep` 外部内容；未暂存、提交或推送。
+
+## 风险、限制与下一步
+- 风险: 工作树仍被多个并发任务修改，完整仓库审计结果不稳定。
+- 阻塞: 完整 form audit 被并发 submodule 元数据阻断；显式评估对跑超时。
+- 下一步: 并发任务稳定后修复 `refer/git-rep/skills` 的 submodule 元数据，再用更短输出约束重跑显式 code-review 评估对。
+
+## 用户输入指令
+并发完善conf-refer-skill
+为什么""
+继续
+
+## Agent 全文报告
+--- report begin ---
+finished
+
+**改动内容**
+- 完成代码、设计、集成三路并行只读审查，并由主 agent 串行实施改进。
+- 发现器新增 `*skills` 目录覆盖、TOCTOU 文件描述符边界复核、控制字符清洗、YAML 行内注释处理、空参考根告警和受控根路径错误。
+- JSON/TSV 输出不再泄露控制字符；重名输出从全库清单缩减为当前结果相关名称，并保留全局重名组计数。
+- SKILL 触发条件进一步收窄，根路径解析改为可执行回退链，适配账本增加来源、动作、状态和证据。
+- 新增 10 正/10 负触发查询，扩展有/无技能评估和“无授权能力缺口”负例。
+
+**推理依据**
+- 外部技能目录和 frontmatter 都是不可信输入，路径展示安全与控制字符清洗必须覆盖所有输出模式。
+- 仅靠检查和随后打开路径存在竞态；打开文件后再从描述符核验真实路径才能阻断链接替换越界读取。
+- 隐式能力缺口评估证明技能有实际增益：有技能保持原地调用，无技能基线错误建议复制外部目录。
+
+**验证结果**
+- 回归 9/9 通过，真实候选 1766，`agent_skills` 已纳入。
+- Python 3.9 AST、Python 编译、两个 JSON 文件校验通过。
+- `configure-check`：33 个技能、12 个 skills shell 脚本、0 错误。
+- 任务范围结构审计、快照和 diff 检查通过。
+- 隐式能力缺口有技能通过、无技能失败；无授权负例两组均通过。
+- 显式 code-review 本轮对跑超时，标记未验证。
+
+**并发说明**
+- 工作树存在其他任务的 submodule、hooks、plugins、tools 和日志改动；本轮未覆盖或取消。
+- 一个评估子代理因 Codex SQLite 锁失败，未裸调厂商 CLI，也未无界重试。
+- 完整 form audit 因并发 `refer/git-rep/skills` submodule 元数据失败，不属于本任务改动。
+
+**后续步骤**
+并发任务稳定后修复该 submodule 元数据，并以更短输出约束重跑显式 code-review 评估对。
+--- report end ---

@@ -1,0 +1,81 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 20:23:14 +0800
+批次: absorb-refer-skills
+主任务: 吸收 refer/git-rep skills 的通用高价值内容
+触发原因: 任务完成
+摘要: 完成 8 个参考源、1766 个技能文件的吸收矩阵，并将 12 个高价值机制适配到本地技能和资源工具
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 范围与来源固定
+- 目标: 吸收 `refer/git-rep/**/skills` 中对本库有真实价值的内容，不整树复制。
+- 最终来源: mattpocock-skills、oh-my-codex、scientific-agent-skills、academic-research-skills、llm-skills、andrej-karpathy-skills、cuda-skills、ecc-skills。
+- 固定提交: 分别记录在 `data/runs/absorb/20261021-194557/absorption-matrix.tsv`；许可覆盖 MIT、Apache-2.0、CC-BY-4.0 与 CC BY-NC 4.0。
+- 候选: 1766 个 SKILL.md；唯一名称 990；同名镜像/内容漂移 775 组。
+- 来源审计: `.gitmodules` 已采用 `refer/git-rep/mattpocock-skills` 新名称，旧 `refer/git-rep/skills` 引用已从本任务文档和矩阵清零。
+
+### S2 — 全量处置
+- `adapt`: 12 个唯一技能映射到 8 个本地目标。
+- `reference-only`: 1734 个文件，保留 submodule 供 `conf-refer-skill` 按需直调。
+- `reject`: 20 个文件，主要为 sunset stub、插件镜像和上游 deprecated/in-progress 内容。
+- `keep`: 0；没有把外部技能整树复制进运行路径。
+- 机器清单与矩阵位于 `data/runs/absorb/20261021-194557/`，覆盖 1766/1766 candidate。
+
+### S3 — 本地适配
+- `skills/skill-creator/references/agent-doc-writing.md`: context pointer、两类负载、信息层级、完成判据与修剪。
+- `skills/plan/references/tracer-tickets.md`: 纵向 tracer bullet、真实 Blocked by、expand-contract、领域词汇与深模块。
+- `skills/review/references/review-matrix.md`: Standards/Spec 双轴、证据等级、fallback 与 AI slop 分类。
+- `skills/brainstorm/SKILL.md`: intent/non-goals/decision boundaries clarity ledger。
+- `skills/research-notes/SKILL.md`: 官方/上游优先与版本日期证据。
+- `skills/test/references/adversarial-qa.md`: 有界对抗式 E2E、场景矩阵、同失败停止和 cleanup。
+- `skills/phys-model/references/uncertainty-and-evidence.md`: 单位、不确定度预算、plausibility 与证据三态。
+- `tools/agent-resources.py`: 脱敏只读 host/affinity/cgroup/Slurm/GPU 资源快照，供 `rule` 使用。
+- `THIRD_PARTY_NOTICES.md`: 补充所有被适配来源的版权与许可通知；reference-only 来源也登记固定提交与许可边界。
+
+### S4 — 独立审查与修复
+- 独立审查结果: Critical 0；Important 7；Minor 3。
+- 已修复来源映射、brainstorm 全量提问冲突、`CONFIGURE_ROOT` 回退、Slurm 原始值泄露、Slurm 内存“可用量”语义、CPU unknown review gate、GPU 探测无界输出/子进程树、MIT NOTICE、对抗 QA 触发条件与技能表登记。
+- 资源工具现在只在 POSIX 上执行受 RLIMIT_FSIZE、setsid 和时间上限保护的 accelerator probe；未知资源保持 null 并进入 review reasons。
+
+## 验证与证据
+- `python3 -B tools/agent-resources.test.py`: 6 tests PASS，覆盖 cgroup、Slurm、脱敏、unknown、GPU 输出上限。
+- `python3 -B skills/absorb/scripts/test_absorb_inventory.py`: 12 tests PASS。
+- `tools/configure-check.sh`: errors=0，skills=33，scripts 检查通过；仅既存插件 manifest 警告。
+- `skills/form/scripts/form-audit.sh --root . --strict --quiet`: 在模拟完成 submodule rename 的临时 index 中 PASS；真实 index 仍处于并行会话的迁移中间态。
+- `skills/form/scripts/form-snapshot-verify.sh --quiet`: PASS。
+- `git diff --check`: PASS。
+- 矩阵验证: 1766/1766 唯一 candidate id，12 adapt targets 全部存在，source URL/commit/license 全部非空。
+- 旧路径扫描: 排除历史日志、data 和 submodule 工作树后，`refer/git-rep/skills/` 旧引用为零。
+
+## 变更与产物
+- 新增和更新 5 个技能 reference 模块。
+- 更新 brainstorm、plan、review、phys-model、test、research-notes、rule 和 skills/AGENTS 表。
+- 新增 `tools/agent-resources.py` 与 `tools/agent-resources.test.py`。
+- 更新 `tools/README.md`、`tools/AGENTS.md`、根 `AGENTS.md`。
+- 更新 `refer/git-rep/README.md`、`refer/git-rep/docs/skills-absorption-20261021.md` 与 `THIRD_PARTY_NOTICES.md`。
+- 本轮未主动暂存、提交、推送或打标签；并行会话的 submodule rename、conf-refer-skill 和日志改动保持不动。
+
+## 风险、限制与下一步
+- 领域技能没有复制，使用时仍可能依赖外部 CLI、模型、数据或凭据；必须先读取对应 SKILL.md 和附属文件。
+- cuda-skills 与 ecc-skills 体量巨大，只按需直调；不得把它们转化为本库维护的镜像。
+- 真实 Git index 尚未完成 `skills -> mattpocock-skills` 的删除暂存，submodule 最终交付应由当前并行迁移任务收口。
+- `agent-resources.py` 的 cgroup 语义以 Linux cgroup v2 为主；非 POSIX accelerator probe 明确标为 unsupported，不伪造设备可用性。
+
+## 用户输入指令
+- 吸收refer/git-rep/***skills中对本库有益的内容
+- 并行吸收新增refer/git-rep/***skills
+- 更改了一个参考子库的命名,参见.gitmodules
+
+## Agent 全文报告
+--- report begin ---
+finished：已完成 `refer/git-rep/**/skills` 的全量吸收审计与高价值最小适配。
+
+范围与覆盖：固定 8 个参考源，共 1766 个 SKILL.md、990 个唯一名称。12 个唯一技能被适配到 8 个本地目标；1734 个保留为 reference-only；20 个明确 reject；没有 keep 或整树复制。
+
+主要成果：新增 agent 文档写作、tracer tickets、双轴审查、对抗式 QA、物理不确定度与证据边界 5 个精简 reference；增强 brainstorm、research-notes、rule、phys-model、test、review、plan、skill-creator；新增只读脱敏资源快照工具 `tools/agent-resources.py` 及其 6 项回归。所有 MIT 适配内容已登记到 `THIRD_PARTY_NOTICES.md`，领域工具保留 submodule 按需直调。
+
+验证：资源工具测试、absorb inventory 测试、configure-check、form snapshot、diff check 和 1766/1766 矩阵覆盖均通过；form audit 在模拟完成 renamed submodule index 后通过。独立审查为 0 Critical，Important 项已修复。
+
+限制：真实 Git index 仍包含并行会话尚未收口的 `skills -> mattpocock-skills` 迁移中间态；本任务未触碰该暂存状态，也未主动提交。
+--- report end ---

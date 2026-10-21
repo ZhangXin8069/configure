@@ -1,0 +1,70 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 22:38:43 +0800
+批次: agent-tui-inplace-resume
+主任务: 纠正 TUI 恢复语义：任务中断即原地恢复
+触发原因: 任务完成
+摘要: 移除强制退出 TUI；Codex app-server 显式 resume/add/start，Claude 后台 resume，OpenCode 固定端口 attach 续跑；当前 run 已热附加 watcher。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 需求纠正
+- 用户指出: resume 不应在 TUI 退出后触发；绝大多数瞬时中断时 TUI 仍存活。
+- 旧实现问题: watcher 检测到 turn 级瞬时失败后发送 SIGTERM，仍把 TUI 退出当作恢复前提。
+- 新目标: 检测到最新 turn 已完成且为瞬时失败后，直接恢复同一任务；TUI 保持运行。
+- 触发边界: `turn_state=completed`、`transient_failure=1`、宽限期复查不变、进程仍存活，才进入恢复。
+
+### S2 — 实现
+- `tools/agent-tui-watch.py`: 移除 SIGTERM；改为原子抢占 `.auto-resume-attempted` 并执行启动器构造的原生恢复 argv；保留进行中/永久错误/状态不可用 fail-closed。
+- `bin/agent-runtime.sh`: 增加 Codex 独立 app-server 生命周期、空闲端口选择、恢复命令与 watcher 包装。
+- `bin/agent.sh`: 普通 TUI 启动时构造三系恢复命令；Codex 使用 run 内 app-server，Claude 使用 `--bg --resume`，OpenCode 使用固定端口和 `run -s --attach`。
+- `tools/agent-codex-resume.py`: 仅用 Python 标准库完成 Unix WebSocket/JSON-RPC；显式执行 `thread/resume → thread/queue/add → thread/queue/start`，返回新 turn id。
+- 文档: 更新根 `AGENTS.md`、`bin/AGENTS.md`、`tools/AGENTS.md` 与 `tools/README.md`，明确退出后 `agent-resume.sh` 仅为 headless/兜底路径。
+
+### S3 — 当前 run 热补丁
+- 当前 run `20261021T214649.zNPlKV` 启动于修复前，最初没有 `tui-watch.log`/app-server。
+- 已为该 run 附加独立 session: wrapper PID 35372、app-server PID 35373、watcher PID 35420。
+- 热补丁 socket: `data/runs/20261021T214649.zNPlKV/app-server.sock`。
+- 当前状态为 `turn_state=in_progress`、`attempt_marker=absent`，因此没有进行错误恢复；仅等待后续真正的终端瞬时失败。
+- 用户报告的 `reasoning_content ... passed back` 已被解析器识别为瞬时错误；但若 turn 仍在进行，watcher 不会抢占恢复。
+
+## 验证与证据
+- `python3 tools/agent-codex-resume.test.py`: 2/2 通过，覆盖成功 RPC 序列与 resume 失败 fail-closed。
+- 真实隔离 app-server 集成: 创建持久 thread、启动并中断 turn，再由生产客户端成功恢复；返回 `status=resumed` 与新 `turn_id=01a15ee2-1388-7b32-9828-9321984ef212`。
+- `python3 tools/agent-tui-watch.test.py`: 4/4 通过；恢复命令执行后 TUI 仍存活，第二次检测被单次标记拒绝。
+- `python3 tools/agent-session-state.test.py`: 7/7。
+- `python3 tools/agent-codex-state.test.py`: 7/7。
+- `bash tools/agent-resume.test.sh`: 13 个既有恢复场景通过。
+- `bash bin/agent.test.sh`: 完整 launcher 集成通过。
+- `hooks/agent-resume.test.sh`、`bin/agent-runtime-resume.test.sh`: 通过。
+- `bash -n`、`py_compile`、`git diff --check`: 通过。
+- `tools/configure-check.sh`: errors=0；仅保留既有 plugin manifest 警告。
+- scoped strict form audit 与 snapshot verify: 通过。
+- 热 watcher 运行证据: `tui-watch.log` 有 `action=start`；app-server socket ready；恢复标记仍未创建。
+
+## 变更与产物
+- 新增: `tools/agent-codex-resume.py`、`tools/agent-codex-resume.test.py`。
+- 修改: `tools/agent-tui-watch.py`、`tools/agent-tui-watch.test.py`、`bin/agent-runtime.sh`、`bin/agent.sh`、文档与既有 resume/session-state 相关工作树改动。
+- 运行时: 当前 run 的 `tui-watch.pid`、`app-server.pid`、`tui-watch.log`、`app-server.log` 位于其 data run 目录，默认不入库。
+- Git: 未暂存、未提交、未推送；保留其他并发工作树改动。
+
+## 风险、限制与下一步
+- Codex 原生路径已实测同一运行中 thread 可 queue/start 新 turn。
+- Claude 的背景 resume 在目标 session 已被前台 TUI 占用时，CLI 可能按原生语义创建副本并明确提示；仍是任务级续跑，但不保证和前台 TUI 同一 session id。
+- 当前旧进程是热补丁，app-server 未与原 standalone TUI 共用连接；恢复 turn 会从磁盘 rejoin 同一 thread，但 TUI 不一定实时重绘该新 turn。
+- 新建 `co` TUI 会自动走完整原生 app-server + watcher 路径，无需热补丁。
+
+## 用户输入指令
+resume功能不是在"TUI 退出"后触发,而是在agent任务意外中断而触发,大多数此情况下"TUI 没有退出"
+继续,注意本任务进程出现"■ {\"error\":{\"message\":\"{\\\"error\\\":{\\\"param\\\":null,\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"invalid_request_error\\\",\\\"message\\\":\\n\\\"Upstream request failed: [invalid_request_error] The `reasoning_content` in the thinking mode must be passed back to the API.\\n(request_id: 51404bde-3ce7-4864-b395-6b0494db8a0c)\\\"}},\\\"type\\\":\\\"upstream_error\\\"}}\",但未能自动resume
+
+## Agent 全文报告
+--- report begin ---
+已按纠正重构恢复语义：恢复触发点现在是“当前 turn 被判定为瞬时中断”，不是“TUI 退出”。watcher 不再发送 SIGTERM；它只原子抢占一次恢复机会并执行原生续跑命令，TUI 全程保持运行。
+
+Codex 每个新 TUI run 会在 run 目录启动独立 app-server。恢复时由 `agent-codex-resume.py` 显式执行 `thread/resume`、`thread/queue/add`、`thread/queue/start`，真正启动同一 thread 的新 turn。Claude 使用 `--bg --resume`；OpenCode 使用固定端口上的 `run -s --attach`。退出后的 `agent-resume.sh` 保留给 headless/派发子 agent 或 watcher 不可用时的兜底。
+
+当前旧 run 已热附加 app-server 与 watcher，进程均存活；由于当前 turn 仍为 `in_progress`，没有触发恢复，`.auto-resume-attempted` 也未创建。用户报告的 `reasoning_content ... passed back` 已被识别为瞬时错误，但只有在 turn 真正完成失败后才会恢复，避免并发打断仍在执行的 turn。
+
+验证包括 Codex RPC 2/2、watcher 4/4、三系解析器各 7/7、既有 resume 13 场景、完整 launcher、语法/编译、configure-check、form、snapshot 和 diff。另用隔离 app-server 真实中断一个 turn，再由生产客户端成功恢复并返回新 turn id。改动未提交、未推送。
+--- report end ---

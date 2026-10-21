@@ -1,0 +1,103 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 20:17:59 +0800
+批次: conf-refer-review
+主任务: 继续外部 code-review 端到端审查并修复 conf-refer-skill 发现的问题
+触发原因: 任务完成
+摘要: 完成两轴外部审查、行为评估、缺陷修复与任务范围门禁；保留并发工作树改动
+Git 根目录: /root/configure
+
+## 关键日志
+
+### S1 — 恢复与外部技能调用
+- 目标: 继续上一任务的端到端试用，用真实外部 `code-review` 技能审查 `conf-refer-skill`。
+- 操作: 读取 `go-on`、`conf-refer-skill`、`log`、`rule`、`dispatch`，发现并完整读取
+  `/root/configure/refer/git-rep/skills/skills/engineering/code-review/SKILL.md`。
+- 进程: 检查到多个现存 `co pay` 启动链，均保留；未启动无界进程。
+- 选择依据: 外部 `skills/engineering/code-review` 明确要求 Standards 与 Spec 两轴隔离审查。
+
+### S2 — 两轴审查与修复
+- 首轮: Standards 与 Spec 子代理通过 `agent-dispatch.sh` 并行运行，返回根目录解析、异常链接、
+  frontmatter 告警、显式别名、测试命名、测试超时、TSV 告警、来源分类等问题。
+- 修复: 显式路径别名保真；越界、断链、循环和 frontmatter 异常写入 warnings；循环链接转换为受控错误；
+  TSV 告警输出到 stderr 并转义全部字段；按 resolved path 识别来源仓库；根路径回退改为基于 SKILL.md 路径。
+- 结构: 内部函数统一 `_snake_case`，提取共享排序键，根目录只解析一次；CLI 改为
+  `find-refer-skills.py`，shell 回归入口为 `find-refer-skills.test.sh`。
+- 触发: 收窄 frontmatter description，仅在用户点名外部技能、明确要求外部调用或本地能力缺口时触发。
+- 并发: 复审期间根 `AGENTS.md` 被其他任务修改；用户确认按最新工作树继续并保留并发改动。
+
+### S3 — 行为评估
+- `evals/evals.json` 新增显式外部调用、隐式能力缺口和本地负例 3 组用例。
+- 有/无技能 6 个只读运行并行完成。
+- 显式外部调用: 有/无技能均正确选择外部 code-review。
+- 隐式能力缺口: 有技能时选择 `scanpy` 并保持原地调用、相对资源适配；无技能基线错误建议复制整个外部目录。
+- 本地负例: 有/无技能均未选择外部技能，触发边界正确。
+- 评估暴露的引号反转义、TSV 字段、`os.walk` 静默错误、帮助文本和越界判断顺序均已修复。
+
+### S4 — 最终验证
+- 回归: `bash skills/conf-refer-skill/scripts/find-refer-skills.test.sh`，7/7 通过。
+- Python: `py_compile` 通过；`evals/evals.json` JSON 解析通过。
+- 配置: `tools/configure-check.sh` 报告 skills=33、skills-shell=12、errors=0，仅保留既有 plugin manifest 警告。
+- 结构: `form-audit.sh --strict --quiet --exclude '^refer/'` 通过；`form-snapshot-verify.sh --quiet` 通过。
+- Git: `git diff --check` 通过；冲突标记、TODO/TBD/FIXME 和行尾空白检查无命中。
+- 完整审计: 不加 exclude 时唯一失败为并发新增 submodule `ecc-skills` 的
+  `refer/git-rep/README.md` 来源未登记，不属于本任务范围且未修改。
+
+## 验证与证据
+- 静态: shell 语法、Python 编译、JSON、frontmatter、技能表 33 项、脚本可执行位均通过。
+- 行为: 3 组有/无技能评估完成；隐式场景证明该技能能避免错误复制外部技能。
+- 真实调用: 已实际选择并执行外部 code-review 两轴流程，满足续接验收。
+- 未验证项: 未对全部 273 个外部技能逐一运行其领域流程；技能发现与通用适配由回归覆盖。
+
+## 变更与产物
+- `skills/conf-refer-skill/SKILL.md`
+- `skills/conf-refer-skill/AGENTS.md`
+- `skills/conf-refer-skill/evals/evals.json`
+- `skills/conf-refer-skill/scripts/find-refer-skills.py`
+- `skills/conf-refer-skill/scripts/find-refer-skills.test.sh`
+- `skills/conf-refer-skill/scripts/find_refer_skills_cases.py`
+- `skills/AGENTS.md`
+- 早期版本已由并发提交 `2e1c526` 纳入；本轮后续修正仍在工作树中。
+- 未修改 `refer/git-rep` 外部内容；未取消或覆盖并发暂存区。
+
+## 风险、限制与下一步
+- 风险: 外部仓库仍在并发更新，完整结构审计可能随 `refer/git-rep` 子模块状态变化。
+- 阻塞: 无本任务阻塞；完整 form audit 的外部引用告警需由对应子模块维护任务处理。
+- 下一步: 并发工作树稳定后，单独检查 `refer/git-rep/README.md` 对新 submodule 的来源登记，再决定是否提交本任务后续修正。
+
+## 用户输入指令
+继续后续
+继续审查
+
+## Agent 全文报告
+--- report begin ---
+finished
+
+**改动内容**
+- 完成真实外部 `code-review` 端到端试运行，按 Standards/Spec 两轴并行审查并处理全部确认问题。
+- 修复符号链接别名保真、跨仓库来源识别、异常链接与 frontmatter 告警、TSV 告警/转义、循环路径错误、测试超时和根目录解析。
+- 将内部函数统一为 `_snake_case`，提取共享排序键，消除重复根解析。
+- 将 CLI 重命名为 `find-refer-skills.py`，并增加 `find-refer-skills.test.sh` 与 7 项回归。
+- 增加 `evals/evals.json`，完成 3 组有/无技能行为评估。
+- 收窄技能触发描述，避免普通本地代码审查误触发。
+
+**推理依据**
+- 显式路径应保留用户给出的别名，但来源仓库必须按真实目标分类。
+- 发现器的异常必须同时出现在 JSON 和 TSV 模式，否则推荐的精简浏览方式会隐藏不安全或失效路径。
+- 外部技能调用应原地执行；无技能基线在隐式场景中错误建议复制整个技能目录，证明适配层有实际价值。
+
+**验证结果**
+- 回归 7/7 通过，Python 与 JSON 语法通过。
+- `configure-check.sh`: skills=33、skills-shell=12、errors=0。
+- 任务范围 `form-audit`、快照校验和 `git diff --check` 通过。
+- 3 组行为评估完成：显式外部调用通过；隐式能力缺口有技能通过、无技能失败；本地负例有/无技能均通过。
+- 完整审计唯一失败来自并发新增外部 submodule 的 README 来源登记，不属于本任务。
+
+**并发工作树说明**
+- 早期 `conf-refer-skill` 版本已由并发提交 `2e1c526` 收录。
+- 根 `AGENTS.md`、`refer/git-rep` 子模块和其他暂存内容由其他任务持续修改；本轮未覆盖、未取消暂存、未提交。
+- 完整交付仍需等待并发工作树稳定。
+
+**后续步骤**
+并发任务稳定后，先处理 `refer/git-rep/README.md` 对 `ecc-skills` 的来源登记，再统一决定本任务后续修正的提交范围。
+--- report end ---

@@ -1,0 +1,70 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 20:55:21 +0800
+批次: agent-resume-debug
+主任务: 诊断 Codex TUI 429 后未触发 resume 的原因
+触发原因: 任务完成
+摘要: 确认 429 属于存活 TUI 内的回合级失败；launcher 仍持有 run 锁，恢复器返回 agent_alive，同时识别 TUI thread_id 未持久化的潜在缺口。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 会话归属
+- 目标: 确认 UUID 对应的 agent run。
+- 命令/操作: 解析 UUIDv7 时间戳并检索 data/runs 时间窗口。
+- 关键输出: UUID 时间戳为 2026-10-21 19:36:48；对应 run 20261021T193644.4mwdQ6，创建于 19:36:44，cwd=/root/configure/skills，mode=tui。
+- 退出码: 0
+- 证据与判断: UUID 与 run 创建时间及工作目录吻合。
+
+### S2 — 进程与恢复预检
+- 目标: 判断 launcher 是否已经失败退出。
+- 命令/操作: 读取 manifest.env、state.env、.lock，并执行 tools/agent-resume.sh --check。
+- 关键输出: state=running；lock owner PID=87652；PID 87652 仍存活，子进程包含 codex 与 agent-protocol-bridge.py。
+- 退出码: 恢复预检退出码 4，status=skipped，reason=agent_alive。
+- 证据与判断: launcher 没有退出，当前 run 仍持有锁，恢复器按要求拒绝启动第二个同 run 进程。
+
+### S3 — 429 是否已自行恢复
+- 目标: 核对 429 后的运行状态。
+- 命令/操作: 检索并读取 data/runs/20261021T193644.4mwdQ6/bridge.log。
+- 关键输出: bridge.log 记录一次 HTTP 429 和若干 503，随后出现大量 HTTP 200；文件在 20:54:48 仍更新。
+- 退出码: 0
+- 证据与判断: 这是 Codex TUI 存活期间的回合内瞬时失败，Codex/协议桥随后继续请求并恢复成功，不是 launcher 级致命退出。
+
+### S4 — TUI 级恢复的潜在缺口
+- 目标: 判断若 TUI 真正退出后能否自动恢复原 thread。
+- 命令/操作: 检查 bin/agent.sh 的 run_codex TUI 分支、bin/agent-runtime.sh 退出调度和 tools/agent-resume.sh 预检。
+- 关键输出: 自动恢复只在 _agent_runtime_on_exit 收到非零退出码、标记 failed/blocked 并释放锁后调度；TUI 分支不调用 _agent_runtime_set_session，manifest/state 的 thread_id 为空，当前 agent.log 为 0 字节。
+- 退出码: 0
+- 证据与判断: 本次未恢复是正确行为；但若该 TUI 随后以 429 非零退出，现有实现还会因无法取得 thread_id 返回 session_missing，属于独立的设计缺口。
+
+## 验证与证据
+- `tools/agent-resume.sh --run-id 20261021T193644.4mwdQ6 --data-root data --check`：`reason=agent_alive`，退出码 4。
+- PID 87652 存活，run 锁仍有效；子进程 codex 与协议桥均存在。
+- bridge.log 中 429 后继续出现成功请求，证明该回合未造成 launcher 退出。
+- 本次仅诊断，未修改代码，无需语法或回归测试。
+
+## 变更与产物
+- 文件: 无代码改动。
+- 产物: 本诊断日志。
+- 未改动范围: bin/、hooks/、tools/ 均未修改。
+
+## 风险、限制与下一步
+- 风险: 在 launcher 存活时启动恢复会形成同一 thread 的并发写入，因此 fail-closed 是正确的。
+- 限制: TUI 模式当前不落盘 thread_id，无法支持 launcher 异常退出后的线程级恢复。
+- 下一步: 若需要覆盖 TUI 进程退出场景，应增加 TUI thread-id 捕获与持久化，并补充对应回归测试；不要并行启动第二个同 run 进程。
+
+## 用户输入指令
+为什么agent进程"01a15e3f-e541-7c00-b8d3-4bd9643fd6f3"出现"■ exceeded retry limit, last status: 429 Too Many Requests"后本库的resume功能没能启用?
+
+## Agent 全文报告
+--- report begin ---
+## 根因
+这个 UUID 对应的是 run `20261021T193644.4mwdQ6` 中的 Codex TUI thread，它并没有进入“agent 进程失败退出”状态。该 run 当前仍为 `state=running`，PID 87652 存活并持有 `.lock`；恢复预检结果为 `status=skipped reason=agent_alive`（退出码 4）。因此 `resume` 按设计不会启动，否则会让两个进程同时写同一个 thread。
+
+`bridge.log` 还显示这次 429 之后出现过 503，随后持续出现 HTTP 200，表示 Codex 在存活进程内重试后已经继续工作。`exceeded retry limit` 是 Codex 回合级请求失败提示，不等于 launcher 级致命退出；本库的自动恢复只在 launcher 以非零码退出、run 被标记为 `failed/blocked` 并释放锁后才调度。
+
+## 另一个独立缺口
+即使这个 TUI 随后因 429 非零退出，现有实现也未必能恢复：TUI 分支没有调用 `_agent_runtime_set_session`，所以 manifest/state 的 `thread_id` 为空；`tools/agent-resume.sh` 会要求 `session/thread` 才能恢复，可能返回 `session_missing`。现有测试覆盖的是 headless Codex JSONL 中已写入 `thread.started` 的场景，没有覆盖 TUI thread 捕获。
+
+## 结论
+本次没有触发 resume 是正确的，因为原 agent 没退出且已经继续请求。若目标是支持 TUI 真正崩溃后的自动恢复，需要新增 TUI thread-id 捕获/持久化及对应测试。
+--- report end ---

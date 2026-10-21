@@ -1,0 +1,72 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 22:45:45 +0800
+批次: agent-resume-bug1-delivery
+主任务: 执行 diff、debug、init 与 tag 交付链路
+触发原因: 任务完成
+摘要: 隔离 resume 核心改动并提交；tag-chain 通过；创建并推送 bug1，远端 main/tag 对象一致；并发工作树保持未提交。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — diff 与范围隔离
+- 操作: `git diff --stat`、`git diff --cached --stat`、`git diff --summary`、未跟踪文件清单与 submodule-safe status。
+- 发现: 工作树包含 hooks、plugins、refer/submodule、conf-refer、缓存和大量并发日志，不能整体交付。
+- 隔离: 仅暂存 13 个 resume 核心文件与测试；从既有索引移出 `.gitmodules` 和 5 个 refer gitlink。
+- staged 统计: 13 files changed, 3051 insertions(+), 22 deletions(-)。
+- 检查: `git diff --cached --check`、`form-large-files-check` 通过。
+
+### S2 — debug 与验证
+- 当前 run `20261021T214649.zNPlKV` 的热 watcher、app-server 与 Codex TUI 均存活；`tui-watch.log` 持续输出心跳。
+- 当前 turn 为 `in_progress`，`.auto-resume-attempted` 不存在，因此不触发恢复；这符合任务级恢复条件。
+- `python3 tools/agent-tui-watch.test.py`: 4/4 通过。
+- `python3 tools/agent-codex-resume.test.py`: 2/2 通过。
+- 真实隔离 app-server 已验证中断 turn 后显式 `thread/resume → queue/add → queue/start` 能返回新 turn id。
+
+### S3 — init dry-run
+- 仓库内无 `CLAUDE.md`、`CODEX.md`、`.cursorrules` 等待归档 init 文件。
+- 唯一 `.codex` 目录为 `lib/_deepseek/.codex`，其 AGENTS 明确说明是版本化配置模板，不归档。
+- 维护目录已有 AGENTS；`skills/` 即规范技能库，不重复复制到 `.opencode/skills/`。
+- 结论: init dry-run 无变更。
+
+### S4 — tag 与远程同步
+- tag-chain 自检: 131 个 managed tags，follow 链、祖先关系和远端对象一致。
+- 创建提交: `6534ef3 fix(agent): resume interrupted TUI turns in place`。
+- 推送分支: `origin/main 2e1c526..6534ef3` fast-forward。
+- 创建标签: `bug1`，前驱 `dev38`，注释项覆盖 TUI 原地恢复、Codex RPC、Claude/OpenCode 接入、三系状态与测试。
+- 推送标签: `bug1 -> bug1`。
+- 远端回读: branch main、annotated tag object `d3e0437e...`、peeled commit `6534ef3e...` 均与本地一致。
+
+## 验证与证据
+- `tag-chain.sh --check --remote origin`: PASS。
+- `git rev-parse 'bug1^{}' HEAD origin/main`: 均为 `6534ef3ef3eb1b7650437270720506e11ba7499e`。
+- `git ls-remote origin refs/heads/main refs/tags/bug1 refs/tags/bug1^{}`: 与本地一致。
+- 当前热 watcher PIDs 35372/35373/35420 仍存活，未触碰当前对话 turn。
+- `git diff --check`: 通过。
+- 未验证项: Claude 在已运行 session 上使用 `--bg --resume` 时，CLI 原生语义可能创建副本；此限制已在代码文档与日志中说明。
+
+## 变更与产物
+- 提交: `6534ef3`。
+- 标签: `bug1`，已推送。
+- 提交文件: `bin/AGENTS.md`、`bin/agent-runtime.sh`、`bin/agent.sh`、`tools/agent-resume.sh`、`tools/agent-resume.test.sh`、两组 Codex/session 状态工具及测试、TUI watcher 及测试、Codex app-server RPC 客户端及测试。
+- 未提交: hooks/plugins/refer/conf-refer、混合 docs/logs 索引、data/cache 与其他并发改动。
+
+## 风险、限制与下一步
+- 工作树仍保留其他并发任务改动，未回滚、未覆盖。
+- 本日志在标签推送后生成，因此不包含在 `bug1` peeled commit 中。
+- 后续并发任务应分别隔离提交，避免与 resume 修复混合。
+
+## 用户输入指令
+~diff~debug~init~tag
+
+## Agent 全文报告
+--- report begin ---
+已完成 `diff → debug → init → tag` 链路。
+
+`diff` 识别出工作树混有 hooks、plugins、refer/submodule、conf-refer、缓存和并发日志；因此只交付 13 个 resume 核心文件与测试，并从索引移除已有的无关 `.gitmodules`/refer gitlink。`debug` 确认当前 run 的热 watcher/app-server/Codex TUI 均存活，watcher 心跳正常；当前 turn 仍是 `in_progress`，因此没有触发恢复，单次恢复标记也未创建。watcher 4/4、Codex RPC 2/2，真实隔离 app-server 的 resume/queue/start 也已通过。
+
+`init` dry-run 无变更：没有待归档 agent init 文件，`lib/_deepseek/.codex` 是配置模板，已有 `skills/` 就是规范技能库。
+
+`tag` 阶段完成：创建提交 `6534ef3 fix(agent): resume interrupted TUI turns in place`，fast-forward 推送 `origin/main`，创建并推送注释标签 `bug1`。标签以 `dev38` 为前驱，消息聚焦本次中断原地恢复修复。`tag-chain.sh --check --remote origin` 通过，共 131 个 managed tags；远端 main、tag 对象和 peeled commit 均与本地一致。
+
+并发工作树改动全部保留且未提交。本次最终日志在标签推送后生成，因此不在 `bug1` 对应提交内。
+--- report end ---
