@@ -1,0 +1,74 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 23:58:37 +0800
+批次: conf-refer-auto-routing
+主任务: 修改 conf-refer-skill 自动发现与 auto 自动技能路由
+触发原因: 任务完成
+摘要: conf-refer-skill 增加双域技能发现；auto 增加自动技能路由；测试与静态检查通过。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 复核 conf-refer-skill 触发边界并设计双模式
+- 目标: 让宽泛的技能发现请求自动覆盖本地与 refer/git-rep，而不误执行外部技能。
+- 命令/操作: 读取 conf-refer-skill、all、skill-creator、auto 及技能索引；核对现有 evals 与发现器。
+- 关键输出: 确认原触发仅覆盖显式外部调用，`不适用` 还排除了仅做技能摘要的场景。
+- 退出码: 0
+- 证据与判断: 需要新增 `discover` 模式，并保留 `execute` 模式的完整读取与最小适配流程。
+
+### S2 — 修改 conf-refer-skill 与 all 路由
+- 目标: 类似“列出能用于 CUDA 的 skill”时自动双域检索，且只在用户明确“仅本地”时缩窄。
+- 命令/操作: 修改 SKILL.md、目录 AGENTS.md、all 编排矩阵、skills/AGENTS.md 与本地 eval fixtures。
+- 关键输出: 新增 discover/execute 模式、双域检索默认规则、发现报告模板和零匹配/范围歧义处理。
+- 退出码: 0
+- 证据与判断: 外部技能发现保持只读；短名单进入 execute 后才完整读取 SKILL.md。
+
+### S3 — 增加 auto 自动技能路由
+- 目标: `~auto <任务>` 自动选择最匹配的技能，复杂任务才回退 all。
+- 命令/操作: 修改 auto SKILL.md 与 AGENTS.md，加入任务信号到首选技能的路由表、auto_route 记录、回退规则和示例。
+- 关键输出: 单一主导任务直选专用技能；多阶段混合任务选 all；独立并行任务选 dispatch；证据不足选 all。
+- 退出码: 0
+- 证据与判断: 显式 `~auto-<skill>` 仍优先，自动路由不覆盖用户显式选择，也不复制目标技能流程。
+
+## 验证与证据
+- 测试/检查: `bash skills/conf-refer-skill/scripts/find-refer-skills.test.sh`
+- 结果: Ran 9 tests, OK。
+- 测试/检查: `python3 -m json.tool` 校验 evals.json 与 trigger-queries.json。
+- 结果: JSON 均可解析；正/负触发查询各 11 条。
+- 测试/检查: CUDA 查询发现器返回 external `cuda-skills` 候选。
+- 结果: 返回 compute-sanitizer、cudaq、cuda graph、cuopt 等路径。
+- 测试/检查: auto 路由表 17 个目标均存在对应 `skills/<name>/SKILL.md`。
+- 结果: auto_route_targets=ok。
+- 测试/检查: `git diff --check`、frontmatter name/目录一致性、SKILL.md 行数。
+- 结果: diff check exit=0；auto 290 行、conf-refer-skill 259 行；名称与目录一致。
+- 未验证项: 未运行真实自然语言模型触发的统计评估；本次验证为静态路由、JSON、发现器回归和文档一致性。
+
+## 变更与产物
+- 文件: skills/conf-refer-skill/SKILL.md
+- 文件: skills/conf-refer-skill/AGENTS.md
+- 文件: skills/all/SKILL.md
+- 文件: skills/auto/SKILL.md
+- 文件: skills/auto/AGENTS.md
+- 文件: skills/AGENTS.md
+- 本地忽略文件: skills/conf-refer-skill/evals/evals.json、skills/conf-refer-skill/evals/trigger-queries.json（受 `.gitignore:*.json` 忽略）
+- 未改动范围: 现有 bin/、docs/ 与其他 logs/ 用户改动均未修改。
+
+## 风险、限制与下一步
+- 风险: auto 的自然语言路由依赖 agent 对主任务语义的判断；证据冲突时已规定回退 all。
+- 阻塞: 无。
+- 下一步: 如需提交，仅暂存上述六个 tracked 文件；eval fixtures 被忽略，需另行确认是否调整忽略规则。
+
+## 用户输入指令
+修改conf-refer-skill,使之能在类似这种情况下自动启用
+同时修改auto-skill,使之增加自动调用合适的skill的功能
+
+## Agent 全文报告
+--- report begin ---
+已完成两项修改：
+
+1. `conf-refer-skill` 新增 `discover` / `execute` 双模式。用户要求“列出、查找、盘点、比较或选择某领域可用的 skill”且未明确限定仅本地时，自动同时检索本地技能与 `refer/git-rep`；发现模式只读候选与摘要，不执行外部技能。显式“仅本地”才会缩窄范围。
+2. `auto` 新增自动技能路由。未显式指定目标时，单一步骤直选专用技能；多阶段混合任务回退 `all`；多个独立子任务选择 `dispatch`，并记录 `auto_route` 与依据。显式 `~auto-<skill>` 仍优先。
+
+同步更新了 `all` 编排矩阵、三个 AGENTS 索引及 conf-refer-skill 的触发评估 fixtures。
+
+验证：发现器 9 项测试通过；JSON 可解析；CUDA 查询能返回外部 `cuda-skills`；auto 的 17 个路由目标均存在；`git diff --check` 通过。未运行真实模型触发的统计评估。
+--- report end ---

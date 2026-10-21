@@ -1,0 +1,99 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-22 01:18:19 +0800
+批次: resume-infinite-retry-20261022
+主任务: 修改 resume 以识别并发上限并无限自动恢复所有意外中断的 agent 进程
+触发原因: 任务完成
+摘要: 并发上限识别、所有意外中断恢复、默认 10 秒无限重试、TUI 持续恢复、stop/stale-lock/信号清理与非 root 通用性已完成并通过回归
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 需求与实施范围
+- 用户要求识别 Concurrency limit reached、Too many concurrent requests、HTTP 429: concurrency limit、parallel request limit、status code 429、中文并发上限等文案。
+- 用户要求除正常完成、主动停止、stop 标记、存活进程锁或 session/thread 不可恢复外，所有 agent 意外中断都进入 resume。
+- 用户要求默认每 10 秒无限自动重试，同时保持单次 launcher 硬超时与心跳。
+- 用户追加要求所有代码保持通用性，不得依赖 root、sudo、uid 或系统级写路径。
+
+### S2 — headless 与 hook 恢复
+- tools/agent-resume.sh 扩展并发上限与通用 HTTP/status 429 识别。
+- failed、blocked、stale-running、prepared、created 等非 finished/stopped 状态均可进入恢复；正常结束、主动停止、stop 文件、存活 lock owner 和 session/thread 缺失仍 fail-closed。
+- AGENT_RESUME_MAX_ATTEMPTS 默认 0，表示无限重试；正整数可设置安全上限。
+- 每次重试之间默认等待 AGENT_RESUME_DELAY=10 秒；单次 launcher 默认硬超时 1800 秒，并新增 AGENT_RESUME_HEARTBEAT=60 秒。
+- .auto-resume-schedule 保持单实例恢复监督进程；.auto-resume-attempted 改为尝试记录，不再永久阻止重试。
+- 损坏或未写完的 stale lock 不再永久阻止恢复。
+- 监督进程收到 HUP/INT/TERM 时终止当前 launcher 进程组并释放调度锁。
+- hooks/agent-resume.sh 对普通失败同样调度后台监督进程，由外层统一无限重试。
+
+### S3 — 会话状态与 TUI
+- tools/agent-session-state.py 新增 failure_found，区分正常完成与失败完成；OpenCode V2 failed idle 即使无 assistant error 也判定失败。
+- TUI 默认宽限从 5 秒改为 10 秒，默认不设固定最长运行时间，跟随 TUI 进程生命周期。
+- TUI 对任意已完成失败 turn 恢复，不再只限 transient_failure=1。
+- 恢复成功或失败后继续监控；按 state_path 指纹和领取时间允许后续新失败及原失败再次重试，同时防止多个 watcher 同时恢复。
+- TUI 监控会读取 run stop 文件，主动停止优先于自动恢复。
+- bin/agent-runtime.sh 正确传递 stop_file，并将默认宽限/最长运行时间调整为 10 秒/无限生命周期。
+
+### S4 — 非 root 通用性
+- 新增代码未使用 /root、sudo、uid/EUID 判断、chown 或系统级写路径。
+- 配置根来自 AGENT_CONFIGURE_ROOT 或脚本真实路径；数据根来自 AGENT_DATA_DIR、CONFIGURE_AGENT_DATA_DIR、部署目录或当前用户 HOME。
+- 锁、manifest、事件、日志与 TUI marker 均位于当前用户可写的数据根或 run 目录。
+- 现有 bin/agent.test.sh 的部署目录、HOME 未设置、显式配置根和数据根回退测试均通过。
+
+### S5 — 验证
+- bash -n 与 python3 -m py_compile：通过。
+- tools/agent-session-state.test.py：9 tests OK。
+- tools/agent-codex-state.test.py：7 tests OK。
+- tools/agent-tui-watch.test.py：9 tests OK。
+- tools/agent-resume.test.sh：全部 PASS，覆盖并发中英文变体、普通失败恢复、stale-running、损坏 lock、无限重试、超时清理、信号清理和三系 session 找回。
+- hooks/agent-resume.test.sh、hooks/hooks.test.sh、bin/agent-runtime-resume.test.sh、bin/agent-dispatch.test.sh、tools/agent-codex-resume.test.py、bin/agent.test.sh：全部通过。
+- bin/agent-windows.test.sh：静态契约通过；当前环境无 pwsh，PowerShell Parser 跳过。
+- git diff --check：通过。
+- form-large-files-check：通过，限制 10000000 字节。
+- form-audit --strict：失败 482 项，全部为任务开始前已跟踪的 data/cache/codex-* 探针内容违反 data/ 白名单，与本次 resume 改动无关。
+- 审查子 agent 两次派发均超时：首次未创建 run；第二次创建 run 后在静态检查阶段硬超时。主 agent 已串行完成审查并修复 stop 文件、损坏 lock 与 launcher 信号清理问题。
+
+## 验证与证据
+- 测试/检查: 所有 resume 定向测试、hook、runtime、dispatch、Codex 原生恢复、TUI、完整 agent launcher 回归与语法检查通过。
+- 结果: 并发上限变体可识别；普通意外失败恢复；默认无限重试；正常完成/主动停止/still-alive/session-missing 边界保持安全。
+- 未验证项: 未在真实非 root UID 下启动仓库，因为工作区位于 /root 且非特权用户无法遍历；已完成代码路径静态审计与 HOME/显式数据根回归。未运行 Windows PowerShell 自动恢复运行时。
+- 清理: 未发现本次测试遗留的 /tmp agent 进程；测试临时目录由各自 trap 清理。
+
+## 变更与产物
+- 文件: tools/agent-resume.sh、tools/agent-session-state.py、tools/agent-tui-watch.py、hooks/agent-resume.sh、hooks/agent-hook.sh、bin/agent-runtime.sh、相关测试与文档。
+- 产物: 本日志。
+- 未改动范围: 保留工作区既有 bin/agent.sh、bin/agent.test.sh、skills/、docs/ 等未提交改动。
+
+## 风险、限制与下一步
+- 风险: 无限重试会按用户要求持续尝试，直到成功、stop、finished 或可选 max-attempts；持续永久错误会产生持续日志和调用。
+- 风险: TUI 单个失败若长时间不改变状态，会按宽限期持续重试；这是明确需求。
+- 阻塞: 无。
+- 下一步: 若需跨 Windows 自动无限恢复，需要另行移植 PowerShell supervisor；若需在真实非 root 部署验证，应把仓库部署到普通用户可访问目录后运行同一测试集。
+
+## 用户输入指令
+修改本库resume功能：所有类似 Concurrency limit reached、Too many concurrent requests、HTTP 429: concurrency limit 或中文“并发上限”的文案都要被识别；所有 agent 进程意外中断都要触发 resume；自动恢复次数无限并持续重试。
+本库的所有代码应保持通用性，即使在非 root 环境也能完美工作。
+
+## Agent 全文报告
+--- report begin ---
+状态: finished
+
+已完成 resume 功能改造。
+
+核心行为:
+- 并发上限中英文变体、parallel limit、HTTP/status 429 和结构化 429 均可识别。
+- failed、blocked、stale-running、prepared、created 等意外状态会进入恢复；正常完成、主动停止、stop 文件、存活 lock owner 或无法找回 session/thread 时不会误恢复。
+- headless、hook、dispatch 默认每 10 秒无限重试；AGENT_RESUME_MAX_ATTEMPTS=0 为默认无限，正向设置可加安全上限。
+- 每次恢复仍受 AGENT_RESUME_TIMEOUT=1800 秒硬超时和 AGENT_RESUME_HEARTBEAT=60 秒心跳约束。
+- TUI 默认 10 秒宽限，普通错误也会恢复；恢复后继续监控，后续或重复失败可继续重试。
+- stop 文件、损坏 stale lock、信号中断和 launcher 子进程清理均已处理。
+- 新增路径不依赖 root、sudo、uid 或系统级写权限。
+
+验证:
+- 状态解析、Codex 状态、TUI、resume、hook、runtime、dispatch、Codex 原生恢复、完整 launcher 回归全部通过。
+- git diff --check 通过，form-large-files-check 通过。
+- form-audit 仍因任务开始前已跟踪的 482 个 data/cache 探针文件失败，不是本次 resume 改动引入。
+- 审查子 agent 两次超时，主 agent 已按串行降级完成审查和修复。
+
+剩余限制:
+- 当前环境无法以真实非 root UID 遍历 /root 工作区；已完成无 root 依赖静态审计和 HOME/显式数据根测试。
+- Windows PowerShell 自动无限恢复未移植且本机无 pwsh，仅通过 Windows launcher 静态契约测试。
+--- report end ---

@@ -1,0 +1,78 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-21 23:41:55 +0800
+批次: agent-prompt-default-auto-all
+主任务: 落实 agent 默认 auto+all 提示词规则
+触发原因: 任务完成
+摘要: 强化默认 auto+all 规则，移除单步绕过例外，并增加提示词注入回归断言
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 定位提示词单一来源
+- 目标: 确认 agent 三系实际注入的提示词文件及加载方式。
+- 命令/操作: 定向检索并读取 `bin/agent-prompt.txt`、`bin/agent.sh`、`bin/agent-runtime.ps1` 与 `bin/AGENTS.md` 相关段落。
+- 关键输出: `bin/AGENTS.md` 明确 `agent-prompt.txt` 是 cl/op/co 三系的 prompt 单一来源；Unix 和 Windows 均运行时读取。
+- 退出码: 0
+- 证据与判断: 仅修改 `bin/agent-prompt.txt` 即可同时覆盖 Unix 与 Windows，无需修改脚本内嵌提示词。
+
+### S2 — 写入强制默认规则
+- 目标: 将未指定技能时的 auto+all 从可绕过的默认规则改为强制默认流程。
+- 命令/操作: 使用 apply_patch 修改 `bin/agent-prompt.txt`，并更新 `bin/agent.test.sh` 的注入断言。
+- 关键输出: 删除“简单单步任务可径直完成”的旧例外；新增“必须默认进入 auto+all”“不得因简单、单步、只读或可直接回答而跳过”“auto 预授权按 L2 自动继续”等约束。
+- 退出码: 0
+- 证据与判断: 变更范围仅提示词和对应回归测试，未触碰用户已有的 `bin/agent.sh`、`bin/agent-runtime.sh` 未提交修改。
+
+### S3 — 验证
+- 命令/操作: 执行 `bash -n bin/agent.test.sh`、`git diff --check`、`rg` 定向确认，以及 `timeout 600 bash bin/agent.test.sh`。
+- 关键输出: 启动器完整测试各阶段均为 PASS；新增 prompt 注入断言通过。
+- 退出码: 0
+- 证据与判断: 语法、差异格式、实际 prompt 注入和完整回归均验证通过。
+
+## 验证与证据
+- 测试/检查: `bash -n bin/agent.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `timeout 600 bash bin/agent.test.sh`
+- 结果: 完整测试通过，退出码 0；包含新增的默认 auto+all 注入断言。
+- 测试/检查: `git diff --check`
+- 结果: 通过，无空白或冲突标记问题。
+- 未验证项: 当前已运行的 agent 会话不会热重载提示词；需新启动会话验证生效。
+
+## 变更与产物
+- 文件: `bin/agent-prompt.txt`
+- 文件: `bin/agent.test.sh`
+- 产物: 强制默认 auto+all 的 agent 提示词及回归断言。
+- 未改动范围: 未修改用户已有的 `bin/agent.sh`、`bin/agent-runtime.sh` 工作树变更；未提交、未推送、未打标签。
+
+## 风险、限制与下一步
+- 风险: 若用户明确直接回答或停止，仍应跳过默认编排，提示词已保留该唯一例外。
+- 阻塞: 无。
+- 下一步: 新启动 agent 会话后检查其实际提示词是否包含新规则。
+
+## 用户输入指令
+将该默认规则落实到agent提示词中
+
+## Agent 全文报告
+--- report begin ---
+**改动内容**
+已将“用户未指定具体技能时必须默认进入 `auto+all`”落实到实际注入的 agent 提示词，并增加回归测试。
+
+- [`bin/agent-prompt.txt`](/root/configure/bin/agent-prompt.txt:21)：删除“简单单步任务可绕过编排”的例外，明确不得因任务简单、单步、只读、可直接回答或看起来无需迭代而跳过 `auto+all`。
+- [`bin/agent.test.sh`](/root/configure/bin/agent.test.sh:290)：增加实际注入内容的正向断言和旧例外文案的反向断言。
+- `auto` 的启动预授权明确按现有 L2 默认继续，不增加新的交互阻塞。
+- 仅在用户明确要求直接回答或不用 `auto+all`、发出停止/中断指令，或当前已在 `auto/all` 调用链中时，才允许直接处理。
+
+**推理依据**
+`bin/AGENTS.md` 规定 `bin/agent-prompt.txt` 是 Unix 与 Windows 三系启动器共用的 prompt 单一来源。因此只修改该文件即可覆盖 `cl`、`op`、`co`，无需修改脚本内部或 Windows 副本。
+
+**验证结果**
+- `bash -n bin/agent.test.sh`：通过。
+- `timeout 600 bash bin/agent.test.sh`：完整启动器测试通过，新增 prompt 注入断言通过。
+- `git diff --check`：通过。
+- 未修改或覆盖你已有的 `bin/agent.sh`、`bin/agent-runtime.sh` 未提交变更。
+- 未执行 Git 提交、推送或打标签。
+
+**后续步骤**
+当前已启动的 agent 会话不会热重载提示词。新启动一个 agent 会话后，新规则才会进入其系统提示词。
+
+状态：`finished`
+--- report end ---

@@ -1,0 +1,85 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-22 00:22:05 +0800
+批次: resume-concurrency-limit-check-20261022
+主任务: 判断 resume 是否支持并发上限中断后 10 秒自动恢复
+触发原因: 任务完成
+摘要: 确认 429/rate limit 可在 10 秒后单次恢复；裸 concurrency limit 文案未命中，TUI 默认宽限为 5 秒
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 目标与范围
+- 目标: 判断 agent 因达到并发上限中断后，是否会在 10 秒后自动恢复。
+- 身份: {代码}。
+- 范围: 只读核对 headless、hook、dispatch、TUI 与瞬时故障识别规则，不修改代码。
+
+### S2 — 10 秒调度路径
+- tools/agent-resume.sh 的 AGENT_RESUME_DELAY 默认值为 10 秒。
+- hooks/agent-resume.sh 与 bin/agent-dispatch.sh 同样默认传入 10 秒。
+- 进程退出且 run 为 failed/blocked、无存活锁、无 stop、未尝试恢复时，恢复工具在创建 .auto-resume-attempted 后 sleep 10，再调用统一 launcher 的 --resume RUN_ID --once。
+- 每个 run 默认只自动尝试一次；恢复后若并发上限仍存在，不会自动无限重试。
+
+### S3 — TUI 路径
+- bin/agent-runtime.sh 启动 tools/agent-tui-watch.py 时使用 AGENT_TUI_WATCH_GRACE，默认值是 5 秒，不是 10 秒。
+- 可以通过 AGENT_TUI_WATCH_GRACE=10 调整为 10 秒。
+
+### S4 — 并发上限识别
+- tools/agent-resume.sh 和 tools/agent-session-state.py 当前瞬时故障集合包含 429 Too Many Requests、too many requests、rate limit、已知错误键及结构化嵌套 HTTP 429。
+- 直接验证文本识别：429 Too Many Requests 与 rate limit exceeded 命中；Concurrency limit reached、Too many concurrent requests、HTTP 429: concurrency limit 均未命中。
+- tools/agent-session-state.py 的 error_is_transient 对裸 concurrency 文本同样返回 False；对 {'error': {'http_status_code': 429}} 返回 True。
+
+### S5 — 回归与工作树
+- 命令: bash tools/agent-resume.test.sh。
+- 结果: exit=0，13 项 PASS，覆盖 429 恢复、单次限制、永久错误、存活进程、三系会话找回、超时清理与子 agent 恢复。
+- 命令: git diff --check。
+- 结果: exit=0。
+- 工作树: 与任务开始时一致，本次未修改代码。
+
+## 验证与证据
+- 测试/检查: 恢复工具完整回归通过；并发文本识别按当前实现直接验证。
+- 结果: 429/rate limit 形态可在进程退出路径默认等待 10 秒后自动恢复一次；通用 concurrency limit 文案不被识别。
+- 未验证项: 未对真实供应商故意占满并发配额；不同供应商的并发上限原始错误结构仍需按实际日志确认。
+
+## 变更与产物
+- 文件: 无功能代码改动；仅写入本日志并更新 logs/AGENTS.md。
+- 产物: 本日志。
+- 未改动范围: 保留仓库既有未提交改动。
+
+## 风险、限制与下一步
+- 风险: 若供应商只输出 concurrency limit、too many concurrent requests、HTTP 429 或中文“并发上限”而没有当前白名单关键词，恢复不会调度。
+- 风险: 即使命中，10 秒后只尝试一次，不能保证并发槽位届时已释放。
+- 下一步: 如需严格覆盖，应补充并发上限关键词和结构化 429 测试；如需 TUI 统一 10 秒，应设置或修改 AGENT_TUI_WATCH_GRACE。
+
+## 用户输入指令
+resume功能是否能够实现{agent任务因达到并发上限而被中断后10秒自动恢复}
+
+## Agent 全文报告
+--- report begin ---
+状态: finished
+
+结论: 当前实现是“有条件支持”，不能对所有并发上限错误无条件保证 10 秒自动恢复。
+
+可以做到的路径:
+- headless、hook 和 dispatch 在并发错误被识别为瞬时故障后，默认等待 AGENT_RESUME_DELAY=10 秒，再调用统一 launcher 执行 --resume RUN_ID --once。
+- 支持的典型信号包括 429 Too Many Requests、too many requests、rate limit、已知 rate-limit 错误键或结构化嵌套 HTTP 429。
+- 每个 run 默认只自动恢复一次，避免持续限流形成重试风暴。
+
+当前缺口:
+- 裸文本 Concurrency limit reached、Too many concurrent requests、HTTP 429: concurrency limit 和中文“并发上限”不在当前正则中，会被判定为 non_transient_failure，不触发恢复。
+- TUI 原地恢复默认宽限是 AGENT_TUI_WATCH_GRACE=5 秒，不是 10 秒；可显式设置为 10。
+- 如果并发槽位在 10 秒后仍未释放，唯一一次恢复仍可能失败，不会继续自动重试。
+
+相关实现位置:
+- tools/agent-resume.sh:13、316、407、630
+- tools/agent-session-state.py:20、194
+- bin/agent-runtime.sh:194、959
+- hooks/agent-resume.sh:12
+- bin/agent-dispatch.sh:195
+
+验证:
+- tools/agent-resume.test.sh 全部通过。
+- 直接识别测试中，429 Too Many Requests 和 rate limit exceeded 命中；三类 concurrency 文本未命中；结构化嵌套 429 命中。
+- git diff --check 通过，本次未修改功能代码。
+
+要达到严格、稳定的“并发上限后 10 秒自动恢复”，下一步需要补齐并发上限关键词与结构化 429 识别，并增加对应回归测试；若要求 TUI 也统一 10 秒，还需将 AGENT_TUI_WATCH_GRACE 配置为 10。
+--- report end ---

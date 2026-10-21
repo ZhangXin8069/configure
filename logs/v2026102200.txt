@@ -1,0 +1,94 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-22 00:10:10 +0800
+批次: resume-verification-20261022
+主任务: 验证 configure 仓库 agent resume 功能是否正常
+触发原因: 任务完成
+摘要: 验证 resume 检测、自动调度、TUI/headless/dispatch 恢复及失败边界，全部回归通过
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 任务与环境判定
+- 目标: 验证当前工作树中的 resume 功能是否正常。
+- 身份: {代码}。
+- 环境: /root/configure，main 分支，工作树存在用户既有未提交改动；本次只读验证，不修改功能代码。
+- 已安装 CLI: Codex 0.154.0、Claude Code 2.1.270、OpenCode 1.19.3。
+- 测试设备/精度: 非数值 shell/Python 项目，不适用。
+
+### S2 — 语法与接口基线
+- 命令: bash -n tools/agent-resume.sh hooks/agent-resume.sh bin/agent-runtime.sh bin/agent.sh bin/agent-dispatch.sh 及相关测试脚本。
+- 结果: exit=0，无语法错误。
+- 命令: python3 -m py_compile tools/agent-session-state.py tools/agent-tui-watch.py tools/agent-codex-resume.py 及相关测试。
+- 结果: exit=0。
+- 命令: codex queue --help; codex app-server --help; claude --help; opencode run --help。
+- 结果: 当前安装版本提供 Codex app-server/queue、Claude --resume/--bg、OpenCode -s/--attach 所需入口。
+
+### S3 — 核心恢复与安全边界回归
+- tools/agent-resume.test.sh: exit=0；覆盖 Codex 429、reasoning_content 上游协议错误、单次恢复、认证错误不恢复、存活进程保护、dispatch 子 agent、三系空日志会话找回、session 缺失 fail-closed、run 不存在、恢复硬超时及进程清理。
+- hooks/agent-resume.test.sh: exit=0；覆盖异步调度统一恢复工具、永久错误 no-op、不创建恢复标记。
+- bin/agent-runtime-resume.test.sh: exit=0；恢复中的子进程不会递归调度恢复。
+- bin/agent-dispatch.test.sh: exit=0；继承设置、JSON 结果与子 agent 自动恢复闭环通过。
+
+### S4 — TUI、统一 launcher 与全量回归
+- python3 tools/agent-codex-resume.test.py: Ran 2 tests, OK；覆盖 thread/resume → thread/queue/add → thread/queue/start 与 resume 错误 fail-closed。
+- python3 tools/agent-tui-watch.test.py: Ran 4 tests, OK；覆盖瞬时失败原地恢复、永久错误和停止边界。
+- bash bin/agent.test.sh: exit=0；Codex --resume、run_id/workspace/agent 身份校验、stale lock、Claude JSON session 解析及回退、TUI 启动等全部 PASS。
+- bash hooks/hooks.test.sh: exit=0；hook 超时、TERM 清理、JSON envelope、安全路径边界全部 PASS。
+- bash bin/agent-windows.test.sh: exit=0；Windows launcher 静态契约 PASS；因环境无 powershell.exe/pwsh.exe，PowerShell Parser 跳过。
+
+### S5 — 当前数据根与工作树复查
+- 命令: tools/agent-resume.sh --check。
+- 结果: status=resumable run_id=20261021T202015.OjPAnV agent=codex launcher=co state=failed reason=transient_failure。
+- 判断: 该 run 是恢复能力可识别的旧失败任务，但发生时间 2026-10-21T20:20:15，早于恢复实现提交 6534ef3（2026-10-21T22:44:26）；没有自动恢复事件属于历史时序，不是当前代码回归。
+- 命令: git diff --check。
+- 结果: exit=0。
+- 命令: git status --short --untracked-files=all。
+- 结果: 与任务开始时的既有改动集合一致，测试未新增工作树改动。
+
+## 验证与证据
+- 测试/检查: 11 个相关测试入口或检查项（shell/Python/CLI/数据根只读检查）全部通过；唯一 SKIP 为当前环境缺少 PowerShell。
+- 结果: resume 检测、自动调度、单次恢复、防递归、身份校验、TUI 原地恢复、headless 兜底、dispatch 恢复和超时清理均通过。
+- 仓库级结构检查: form-audit --strict --quiet 返回 1；失败项均为任务开始前已跟踪的 data/cache/codex-* 探针内容违反 data/ 白名单，与 resume 改动无关，本次未修改这些文件。
+- 未验证项: 未对真实供应商制造在线 429；未进行 Windows PowerShell 运行时执行；TUI/网络故障由 fake harness 模拟。
+- 清理: 测试使用独立临时目录；除本日志外未留下本次新增的仓库文件或进程。
+
+## 变更与产物
+- 文件: 无功能代码改动；仅按 log 技能新增本日志并更新 logs/AGENTS.md。
+- 产物: 本日志。
+- 未改动范围: 保留 bin/agent-prompt.txt、bin/agent-runtime.sh、bin/agent.sh、bin/agent.test.sh 等既有未提交改动。
+
+## 风险、限制与下一步
+- 风险: real-provider 瞬时故障与 Windows 原生运行时仍有集成验证缺口；全库 form-audit 仍受既有 data/cache 跟踪内容阻塞。
+- 阻塞: 无。
+- 下一步: 如需恢复历史 run 20261021T202015.OjPAnV，可显式执行 tools/agent-resume.sh --run-id 20261021T202015.OjPAnV；本次未执行，因为用户只询问状态。
+
+## 用户输入指令
+现在本库的resume功能是否正常?
+
+## Agent 全文报告
+--- report begin ---
+状态: finished
+
+结论: 当前工作树中的 resume 功能正常。语法基线、核心恢复、hook、dispatch、Codex 原生 TUI 恢复、Claude/OpenCode 会话找回和统一 launcher 回归全部通过。
+
+实现路径:
+- tools/agent-resume.sh 负责瞬时故障识别、manifest/workspace/身份校验、存活锁与停止标记检查、单次尝试标记、会话 ID 找回、统一 launcher 调用和硬超时清理。
+- hooks/agent-resume.sh 负责预检并异步调度。
+- bin/agent-runtime.sh 负责普通失败后的自动调度。
+- tools/agent-tui-watch.py 与 tools/agent-codex-resume.py 负责运行中 TUI 的原生原地恢复。
+- bin/agent-dispatch.sh 负责子 agent 恢复结果归一化。
+
+验证结果:
+- bash -n 与 py_compile: 通过。
+- tools/agent-resume.test.sh、hooks/agent-resume.test.sh、bin/agent-runtime-resume.test.sh、bin/agent-dispatch.test.sh: 全部通过。
+- agent-codex-resume.test.py: 2/2 通过。
+- agent-tui-watch.test.py: 4/4 通过。
+- bin/agent.test.sh、hooks/hooks.test.sh: 全部通过。
+- agent-windows.test.sh: 静态契约通过；PowerShell Parser 因当前环境缺少 pwsh 跳过。
+- git diff --check: 通过；测试未改变现有工作树改动集合。
+- form-audit --strict --quiet: 未通过；报错来自既有已跟踪的 data/cache/codex-* 探针内容，不是 resume 功能失败。
+
+当前数据根中存在历史失败 run 20261021T202015.OjPAnV，--check 判定为可恢复。该 run 的时间早于恢复实现提交 6534ef3，因此没有自动恢复事件不代表当前版本故障。若需要恢复，应显式运行 tools/agent-resume.sh --run-id 20261021T202015.OjPAnV；本次只做状态验证，未启动恢复。
+
+剩余限制: 未对真实供应商在线制造 429，未执行 Windows PowerShell 运行时；全库 form-audit 还受既有 data/cache 跟踪内容阻塞。上述问题均不影响本次 resume 回归结论。
+--- report end ---
