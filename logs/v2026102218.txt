@@ -1,0 +1,92 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-22 18:48:19 +0800
+批次: gpull-sub-20261022
+主任务: 新增 gpull-sub 子模块远程更新脚本及回归测试
+触发原因: 任务完成
+摘要: 新增 gpull-sub.sh 与测试：仅处理已映射子模块，复用 gpull 安全 fast-forward，支持筛选、初始化、递归与 dry-run；语法、回归、格式和差异检查通过。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 需求定位与现有实现核对
+- 目标: 更新当前工作库从远程 pull 参考子模块，并参照现有 gpull 系列实现。
+- 命令/操作: 读取 `bin/gpull.sh`、`bin/gpull.test.sh`、`.gitmodules`、`bin/AGENTS.md` 和 Git 子模块状态。
+- 关键输出: 当前 `.gitmodules` 有 8 个参考子模块；`lib/_clash/clash-for-linux` 是缺少 `.gitmodules` 映射的 gitlink，不能依赖 `git submodule status --recursive`。
+- 证据与判断: 新脚本应直接枚举 `.gitmodules` 映射，逐个子模块复用 `gpull.sh`，从而兼容未映射 gitlink 且保持既有 fast-forward、stash 与 detached HEAD 安全语义。
+
+### S2 — 实现 gpull-sub.sh
+- 目标: 提供当前工作库通用的参考子模块远程更新入口。
+- 命令/操作: 新增 `bin/gpull-sub.sh`，支持 `--path`、`--init`、`--recursive`、`--dry-run`；默认跳过未初始化子模块，不自动暂存父库 gitlink。
+- 关键输出: 每个子模块调用 `gpull.sh`；缺失 `origin/HEAD` 时先安全执行 `git remote set-head origin --auto`；失败继续处理其余子模块并最终返回非零。
+- 证据与判断: 只处理 `.gitmodules` 中有映射的 gitlink，避免当前仓库缺失映射的外部 gitlink 阻塞整批更新。
+
+### S3 — 回归修复
+- 目标: 验证真实子模块更新路径与边界行为。
+- 命令/操作: 新增 `bin/gpull-sub.test.sh`，使用临时裸仓、superproject、detached 子模块、未初始化 clone、失效 origin 和未映射 gitlink。
+- 关键输出: 首次测试暴露 `--path` 未解析及未初始化路径被误识别为父仓库；均已修复。测试现覆盖拉取、分支恢复、`--init`、dry-run、失败传播和未映射 gitlink 忽略。
+- 退出码: `bash bin/gpull-sub.test.sh` 为 0。
+
+## 验证与证据
+- 测试/检查: `bash -n bin/gpull-sub.sh bin/gpull-sub.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/gpull-sub.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/gpull.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash -n bin/*.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/gpull-sub.sh --dry-run`
+- 结果: 识别当前仓库 8 个映射子模块，输出 `selected=8 processed=8 failed=0`，未执行网络拉取。
+- 测试/检查: `bash skills/form/scripts/form-audit.sh --root . --strict --quiet --exclude '^data/'`
+- 结果: 通过，退出码 0。未排除 `^data/` 时，审计仅被仓库既有 484 个已跟踪 `data/cache/**` 运行时文件阻断，与本次 `bin/` 改动无关。
+- 测试/检查: `bash skills/form/scripts/form-snapshot-verify.sh --quiet`
+- 结果: 通过，退出码 0。
+- 测试/检查: `git diff --check`
+- 结果: 通过，退出码 0。
+- 未验证项: 未在当前实际参考子库执行真实联网 pull，以避免未经请求改变子模块 HEAD 与父库 gitlink；已用本地裸仓完成等价端到端回归。
+
+## 变更与产物
+- 文件: `bin/gpull-sub.sh`（新增，可执行）
+- 文件: `bin/gpull-sub.test.sh`（新增，可执行）
+- 文件: `bin/AGENTS.md`（补充 gpull-sub 用途与参数）
+- 产物: 可从任意当前 Git 工作树子目录运行的子模块安全 fast-forward 入口。
+- 未改动范围: 未修改现有 `gpull.sh`；未暂存、提交、推送或创建标签；未更新实际参考子库。
+
+## 风险、限制与下一步
+- 风险: 子模块被更新后，父库会显示 gitlink 变化，需要用户按引用策略审查并决定是否提交。
+- 风险: 默认仅处理 `.gitmodules` 中有映射的已初始化子模块；未初始化项需显式 `--init`。
+- 阻塞: 无。
+- 下一步: 可在确认要同步参考子库时执行 `gpull-sub.sh [--path PATH]`，检查父库 gitlink diff 后自行提交。
+
+## 用户输入指令
+在bin中添加更新(从远程pull)当前工作库的子模块(即参考子库)的gpull-sub.sh及其系列(参考gpull系列)
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+改动内容：
+- 新增 `bin/gpull-sub.sh`，从当前 Git 工作树根目录读取 `.gitmodules`，逐个对已初始化参考子模块调用 `gpull.sh`，保持既有 fast-forward、tracked 改动自动暂存和 detached HEAD 安全恢复语义。
+- 新增 `bin/gpull-sub.test.sh`，覆盖 detached 子模块更新、未初始化默认跳过、`--init`、`--dry-run`、失败传播，以及无 `.gitmodules` 映射的 gitlink 不被误处理。
+- 更新 `bin/AGENTS.md`，记录用途和 `--path`、`--init`、`--recursive`、`--dry-run` 参数。
+- 默认不自动暂存、提交或推送父库 gitlink 变化。
+
+推理依据：
+- 当前仓库的 `lib/_clash/clash-for-linux` gitlink 缺少 `.gitmodules` 映射，直接使用递归 `git submodule` 命令会失败；因此脚本只处理有正式映射的参考子库。
+- 复用 `gpull.sh` 而不是复制另一套 pull 逻辑，确保 HTTPS/SSH、fast-forward-only、分叉拒绝、自动 stash 和 detached HEAD 行为一致。
+- 默认跳过未初始化子模块，避免隐式联网和扩大工作区；需要初始化时必须显式使用 `--init`。
+
+验证结果：
+- `bash -n bin/gpull-sub.sh bin/gpull-sub.test.sh`：通过。
+- `bash bin/gpull-sub.test.sh`：通过。
+- `bash bin/gpull.test.sh`：通过。
+- `bash -n bin/*.sh`：通过。
+- 当前仓库 `gpull-sub.sh --dry-run`：识别 8 个映射子模块，`selected=8 processed=8 failed=0`。
+- `form-audit --strict --exclude '^data/'`：通过；未排除时仅被既有的已跟踪 `data/cache/**` 文件阻断。
+- `form-snapshot-verify --quiet` 与 `git diff --check`：通过。
+- 未对实际参考子库执行联网 pull，避免未经请求改变子模块 HEAD 和父库 gitlink；已用本地裸仓完成端到端等价验证。
+
+后续步骤：
+- 需要实际同步时运行 `gpull-sub.sh`，或用 `--path` 只更新指定参考子库。
+- 拉取后检查父库 gitlink diff，再决定是否提交；本次未暂存、提交、推送或创建标签。
+--- report end ---

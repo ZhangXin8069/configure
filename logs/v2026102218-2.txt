@@ -1,0 +1,94 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-22 18:59:55 +0800
+批次: zg-all-pull-sub-20261022
+主任务: 新增 gpull-sub 跨仓库 pull 系列与 zg-all-pull-sub 聚合入口
+触发原因: 任务完成
+摘要: 新增 configure/PyQCD/MyQCD/PyQCU 的 pull-sub 包装器及 zg-all-pull-sub.sh；支持父仓更新、参数透传、dry-run/help 安全和失败聚合，回归与格式检查通过。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 系列接口设计
+- 目标: 将既有 `gpull-sub.sh` 扩展为类似 `zg-all-pull.sh` 的跨仓库系列。
+- 命令/操作: 核对 `zg-all-pull.sh`、`zg-<repo>-pull.sh` 的目录解析、仓库探测与失败聚合方式。
+- 关键输出: 系列采用四个单仓入口 `zg-{configure,pyqcd,myqcd,pyqcu}-pull-sub.sh`，聚合入口命名为用户指定的 `zg-all-pull-sub.sh`。
+- 证据与判断: 单仓包装器负责进入目标父仓库并调用 `gpull-sub.sh`；聚合入口复用 `zg-all-pull.sh` 完成父仓库 clone/pull，再逐仓更新参考子模块。
+
+### S2 — 聚合入口实现
+- 目标: 保持与现有跨仓库 pull 系列一致的路径和失败语义。
+- 命令/操作: 新增 `bin/zg-all-pull-sub.sh`，顺序处理 configure、PyQCD、MyQCD、PyQCU；缺失仓库跳过，单仓失败不阻断后续仓库，最终返回非零。
+- 关键输出: 普通模式先执行 `zg-all-pull.sh`；`--dry-run` 跳过全部父仓库联网更新，仅展示已存在仓库的子模块计划；`--help` 只输出说明，不执行任何更新。
+- 证据与判断: 防止用户以 dry-run/help 预期进行只读操作时意外 pull 父仓库。
+
+### S3 — 回归修复
+- 目标: 验证参数透传、目录切换、缺失仓库和失败聚合。
+- 命令/操作: 新增 `bin/zg-all-pull-sub.test.sh`，使用临时目录和假包装器记录调用顺序、工作目录与参数。
+- 关键输出: 首次测试发现聚合 helper 未把原参数传给四个包装器，已修复；同时补充 dry-run 跳过父仓和 help 非变更断言。
+- 退出码: `bash bin/zg-all-pull-sub.test.sh` 为 0。
+
+## 验证与证据
+- 测试/检查: `bash -n bin/*.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/gpull-sub.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/zg-all-pull.test.sh`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash bin/zg-all-pull-sub.test.sh`
+- 结果: 通过，退出码 0；覆盖正常运行、参数透传、dry-run、help、缺失仓库、失败聚合和包装器目录切换。
+- 测试/检查: `bash bin/zg-all-pull-sub.sh --help`
+- 结果: 通过，退出码 0，未访问或更新外部父仓库。
+- 测试/检查: `bash skills/form/scripts/form-audit.sh --root . --strict --quiet --exclude '^data/'`
+- 结果: 通过，退出码 0。
+- 测试/检查: `bash skills/form/scripts/form-snapshot-verify.sh --quiet`
+- 结果: 通过，退出码 0。
+- 测试/检查: `git diff --check`
+- 结果: 通过，退出码 0。
+- 未验证项: 未执行真实跨仓库联网 pull，以避免未经请求改变 configure、PyQCD、MyQCD、PyQCU 的父仓库或子模块 HEAD；已通过临时夹具覆盖完整调用链。
+
+## 变更与产物
+- 文件: `bin/zg-configure-pull-sub.sh`（新增，可执行）
+- 文件: `bin/zg-pyqcd-pull-sub.sh`（新增，可执行）
+- 文件: `bin/zg-myqcd-pull-sub.sh`（新增，可执行）
+- 文件: `bin/zg-pyqcu-pull-sub.sh`（新增，可执行）
+- 文件: `bin/zg-all-pull-sub.sh`（新增，可执行）
+- 文件: `bin/zg-all-pull-sub.test.sh`（新增，可执行）
+- 文件: `bin/AGENTS.md`（补充 pull-sub 系列与聚合行为）
+- 未改动范围: 未修改 `zg-all-pull.sh` 或 `gpull.sh`；未暂存、提交、推送或创建标签。
+
+## 风险、限制与下一步
+- 风险: 普通模式会先 pull 父仓库，再更新各仓参考子模块；父库和子模块的 gitlink 变化均需按引用策略审查。
+- 风险: `--path` 会原样传给每个父仓库；若某仓不存在该路径，该仓会返回失败并使聚合入口最终非零。
+- 阻塞: 无。
+- 下一步: 先运行 `zg-all-pull-sub.sh --dry-run` 检查各仓计划，再按需执行 `zg-all-pull-sub.sh`。
+
+## 用户输入指令
+需要gpull-sub系列,类似zg-all-pull.sh,命名为zg-all-pull-sub.sh
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+改动内容：
+- 新增四个单仓包装器：`zg-configure-pull-sub.sh`、`zg-pyqcd-pull-sub.sh`、`zg-myqcd-pull-sub.sh`、`zg-pyqcu-pull-sub.sh`。它们进入对应父仓库并调用 `gpull-sub.sh`，所有参数原样透传。
+- 新增聚合入口 `zg-all-pull-sub.sh`：普通模式先调用现有 `zg-all-pull.sh` 完成父仓库探测、按协议 clone 和 pull，再依次更新四个仓库的参考子模块。
+- 新增 `zg-all-pull-sub.test.sh`，覆盖调用顺序、参数透传、目标目录切换、缺失仓库跳过、单仓失败继续及最终非零、dry-run 和 help。
+- 更新 `bin/AGENTS.md` 的跨仓库批量说明。
+
+推理依据：
+- 这与现有 `zg-all-pull.sh` 的职责分工一致：聚合层处理仓库存在性与父仓库同步，单仓包装器处理固定目录切换，`gpull-sub.sh` 负责子模块安全 fast-forward。
+- `--dry-run` 必须同时阻止父仓库和子模块更新，才能符合只读预期；因此聚合入口在 dry-run 下不调用 `zg-all-pull.sh`。
+- 聚合入口的 `--help` 必须在任何仓库探测或网络操作之前返回，避免帮助命令产生副作用。
+
+验证结果：
+- `bash -n bin/*.sh`：通过。
+- `bash bin/gpull-sub.test.sh`：通过。
+- `bash bin/zg-all-pull.test.sh`：通过。
+- `bash bin/zg-all-pull-sub.test.sh`：通过。
+- `bash bin/zg-all-pull-sub.sh --help`：通过且无副作用。
+- `form-audit --strict --exclude '^data/'`、`form-snapshot-verify --quiet`、`git diff --check`：全部通过。
+- 未执行真实跨仓库联网 pull，避免未经请求改变四个父仓库及其子模块 HEAD；完整调用链已用临时夹具验证。
+
+后续步骤：
+- 建议先运行 `zg-all-pull-sub.sh --dry-run` 查看四个仓库的计划，再执行 `zg-all-pull-sub.sh` 完成实际同步。
+- 实际同步后检查各父仓库的 gitlink diff。本次未暂存、提交、推送或创建标签。
+--- report end ---
