@@ -1,0 +1,108 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-23 23:43:41 +0800
+批次: git-tools
+主任务: 修正 zg-all-back-sub.sh 只操作子模块而不处理父工作仓库
+触发原因: 任务完成
+摘要: 移除 zg-all-back-sub.sh 对 zg-all-back.sh 的调用；实际 dry-run 前后父工作树状态完全一致。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 根因确认
+- 目标: 查明 `zg-all-back-sub.sh` 为何执行父工作仓库 stash/reset。
+- 命令/操作: 检查脚本调用链、用户运行输出、当前 HEAD、reflog、stash 与工作树。
+- 关键输出: `zg-all-back-sub.sh` 在运行 `zg-*-back-sub.sh` 前调用了 `zg-all-back.sh`；后者第一个子系列 `zg-configure-back.sh` 对 `/root/configure` 执行 `gback.sh`。
+- 退出码: 0（只读诊断）。
+- 证据与判断: 父工作树被 stash/reset 的直接来源是该额外调用，而非 `gback-sub.sh` 的 submodule 枚举逻辑。
+
+### S2 — 修复
+- 目标: 聚合器只处理 submodule。
+- 命令/操作: 删除 `zg-all-back-sub.sh` 中对 `zg-all-back.sh` 的调用及父仓库 dry-run 分支；只发现并顺序运行 `zg-*-back-sub.sh`。
+- 关键输出: 帮助文本明确父仓库 branch/index/commit/worktree 不被恢复或检查，`--dry-run` 只透传子模块计划。
+- 退出码: 0。
+- 证据与判断: 测试夹具放置父仓库 trap，正常、dry-run、失败路径均断言 trap 未触发。
+
+### S3 — 验证
+- 目标: 证明修复消除父工作树副作用。
+- 命令/操作: 运行 9 项串行回归；执行真实生产目录 `zg-all-back-sub.sh --dry-run` 并比较前后 `git status --porcelain`。
+- 关键输出: 9/9 测试通过；真实 dry-run 退出码 0，发现 configure 8 个、MyQCD 1 个、PyQCD 5 个、PyQCU 5 个映射子模块，前后工作树状态均为 `unchanged`。
+- 退出码: 0。
+- 证据与判断: 父仓库不再被 stash/reset，submodule 计划仍完整枚举。
+
+## 验证与证据
+- 测试/检查: `gpull.test.sh`、`gpull-sub.test.sh`、`gback.test.sh`、`gback-sub.test.sh`、`zg-all-pull.test.sh`、`zg-all-pull-sub.test.sh`、`zg-all-back.test.sh`、`zg-all-back-sub.test.sh`、`gz-all-push.test.sh`。
+- 结果: 9/9 通过；`bash -n bin/*.sh`、`git diff --check`、结构审计（排除既有 `data/` 偏差）、快照校验通过。
+- 未验证项: 未运行真实非 dry-run 的 `zg-all-back-sub.sh`，避免按本次请求主动覆盖真实 submodule。
+
+## 变更与产物
+- 文件: `bin/zg-all-back-sub.sh`、`bin/zg-all-back-sub.test.sh`、`bin/AGENTS.md`。
+- 产物: `zg-all-back-sub.sh` 仅执行 `zg-*-back-sub.sh`，不再调用 `zg-all-back.sh`。
+- 未改动范围: 未修改真实 submodule HEAD、stash 或父工作树；未暂存、提交、推送。
+
+## 风险、限制与下一步
+- 风险: 非 dry-run 模式仍会按设计备份并覆盖真实 submodule 本地状态；运行前应确认目标路径。
+- 阻塞: 无。
+- 下一步: 可在确认需强制覆盖后运行 `zg-all-back-sub.sh`；备份位置由 `gback-sub.sh` 输出。
+
+## 用户输入指令
+"➜ /root/configure/bin git:(main) ✗ zg-all-back-sub.sh
+###zg-all-back-sub.sh in /root/configure/bin is running...:2026-10-23-23-39-30###
+###zg-all-back.sh in /root/configure/bin is running...:2026-10-23-23-39-30###
+Matched: zg-*-back.sh (4 scripts)
+### Series: zg-configure-back.sh ###
+###zg-configure-back.sh in /root/configure/bin is running...:2026-10-23-23-39-30###
+###gback.sh in /root/configure/bin is running...:2026-10-23-23-39-30###
+Repo:    /root/configure
+Branch:  main
+Fetching origin
+Upstream: origin/main (bc3cb5a)
+提示: 已存在 1 个 stash，将保留并在其前新增本次备份。
+本地提交均已包含于 origin/main。
+将 stash 的工作区状态（含 staged/untracked/ignored）：
+ M bin/AGENTS.md
+ M bin/gpull-sub.sh
+ M bin/gpull-sub.test.sh
+ M bin/gpull.sh
+ M bin/gpull.test.sh
+ M bin/gz-all-push.sh
+ M bin/zg-all-back.sh
+ M bin/zg-all-pull-sub.sh
+ M bin/zg-all-pull-sub.test.sh
+ M bin/zg-all-pull.sh
+ M bin/zg-all-pull.test.sh
+ M bin/zg-configure-pull.sh
+ M bin/zg-myqcd-pull.sh
+ M bin/zg-pyqcd-pull.sh
+ M bin/zg-pyqcu-pull.sh
+ M logs/AGENTS.md
+ M refer/git-rep/academic-research-skills
+ M refer/git-rep/cuda-skills
+ M refer/git-rep/llm-skills
+ M refer/git-rep/oh-my-codex"zg-all-back-sub.sh不应该检查工作库,应该检查子库(submodule)"
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+改动内容：
+- 从 `zg-all-back-sub.sh` 彻底移除 `zg-all-back.sh` 调用。
+- 删除父仓库 dry-run 分支；`--dry-run` 现在只转发给 `zg-*-back-sub.sh`。
+- 更新帮助文本和 `bin/AGENTS.md`，明确父仓库 branch/index/commit/worktree 不会被恢复或检查。
+- 更新测试夹具，确保任何模式下父仓库 back trap 都不会触发。
+
+推理依据：
+- 用户输出中的 `zg-all-back.sh -> zg-configure-back.sh -> gback.sh` 链直接证明父工作仓库被 stash/reset 的来源是聚合器额外调用。
+- `gback-sub.sh` 本身只负责枚举并重置当前仓库映射的 submodule，符合本次要求。
+- 修复后聚合器不再拥有父仓库操作路径，父子职责分离。
+
+验证结果：
+- 9 个相关 Shell 测试全部通过。
+- 真实 `/root/configure/bin/zg-all-back-sub.sh --dry-run` 退出码为 0。
+- 该 dry-run 前后 `/root/configure` 的 `git status --porcelain` 完全相同，结果为 `worktree_state=unchanged`。
+- 生产目录实际枚举到 configure 8 个、MyQCD 1 个、PyQCD 5 个、PyQCU 5 个映射子模块。
+- `bash -n bin/*.sh`、`git diff --check`、结构审计（排除既有 `data/` 偏差）和快照校验通过。
+- 未运行真实非 dry-run 覆盖；未暂存、提交或推送。
+
+后续步骤：
+- 如需强制覆盖真实 submodule，确认后直接运行 `zg-all-back-sub.sh`；父工作仓库不会再被 stash/reset。
+--- report end ---
