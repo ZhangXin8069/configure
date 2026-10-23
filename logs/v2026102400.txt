@@ -1,0 +1,89 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-24 00:09:10 +0800
+批次: tag-delivery
+主任务: 为 configure、PyQCU、MyQCD、PyQCD 创建并推送 dev 标签
+触发原因: 任务完成
+摘要: 四仓库 dev 标签均已创建并推送；PyQCU 五个孤立受管标签已归档到 archive/*，全历史链与远端对象验证通过。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 预检与标签编号
+- 目标: 为四个仓库创建 dev 标签并同步远程。
+- 命令/操作: fetch 分支/标签，检查 clean 状态、HEAD 与 origin/main、下一 dev 编号、标签占用、tag-chain 全历史。
+- 关键输出: configure dev41、PyQCU dev104、MyQCD dev8、PyQCD dev25；三个仓库链检查 PASS，PyQCU 存在两组孤立历史链冲突。
+- 退出码: 0/1（PyQCU 首次链检查失败）。
+- 证据与判断: PyQCU 的 dev37/dev72 目标提交不在主线，导致 dev38 与 bug30 的前驱拓扑断裂。
+
+### S2 — 正常标签交付
+- 目标: 完成链检查正常仓库的标签与远程闭环。
+- 命令/操作: 推送 main、创建注释标签、推送标签并回读。
+- 关键输出:
+  - `configure dev41` -> `01bdace30c38d38a99aa6ec5cb80e41589a52655`
+  - `MyQCD dev8` -> `e32a35605066765c8ca538ddcc5bfd85eb773bb6`
+  - `PyQCD dev25` -> `2d21a74484896f6e75c306c276d4a5050750b36b`
+- 退出码: 0。
+- 证据与判断: 三个标签的本地/远端对象和 peeled commit 一致，新增标签后的全链检查 PASS。
+
+### S3 — PyQCU 历史修复
+- 目标: 在用户明确授权后修复已推送历史标签冲突。
+- 命令/操作: 定位孤立链 `dev35 -> bug15 -> dev36 -> bug16 -> dev37` 与孤立 dev72；本地模拟归档后链检查通过；推送 `archive/*`、创建 dev104、删除受管旧引用。
+- 关键输出:
+  - 归档 `bug15`、`dev36`、`bug16`、`dev37`、`dev72` 的完整原标签对象到 `archive/*`。
+  - 删除远程 `bug15`、`dev36`、`bug16`、`dev37`、`dev72`。
+  - `PyQCU dev104` -> `56bfcff84e5b6739d75bb91bf5f374deafde751d`。
+- 退出码: 0。
+- 证据与判断: 原标签对象、消息和目标提交均被保留；受管链恢复为 `dev35 -> dev38` 与 `dev71 -> bug30`，全历史检查和远端对象一致性通过。
+
+### S4 — 最终复核
+- 目标: 验证四仓库最终状态。
+- 命令/操作: 四仓库 tag-chain --check --remote origin、HEAD/origin/main、clean 状态和 peeled tag 回读。
+- 关键输出: 四仓库全部 PASS；工作树全部 clean。
+- 退出码: 0。
+- 证据与判断: configure、PyQCU、MyQCD、PyQCD 的 dev 标签均已同步远程。
+
+## 验证与证据
+- 测试/检查: tag-chain 全历史与远端对象、分支 fast-forward、标签名占用、注释及 peeled commit、工作树状态、大文件闸门。
+- 结果: 4/4 仓库标签链 PASS；4/4 dev 标签已推送；四仓库工作树 clean。
+- 未验证项: 未运行各仓库完整测试套件，因为本次未修改任何仓库 HEAD 内容。
+
+## 变更与产物
+- 文件: configure 的阶段日志、最终日志与 logs 索引。
+- 产物: `configure dev41`、`PyQCU dev104`、`MyQCD dev8`、`PyQCD dev25`；PyQCU `archive/bug15|dev36|bug16|dev37|dev72`。
+- 未改动范围: 未移动主线提交，未改写归档标签的对象/消息/目标，未修改任何代码文件。
+
+## 风险、限制与下一步
+- 风险: 已拉取 PyQCU 旧受管标签的协作者需要 `git fetch --prune --tags` 删除本地旧引用，并会看到同名标签已迁移到 archive/ 命名空间。
+- 阻塞: 无。
+- 下一步: 各机器执行 `git fetch --prune --tags origin` 同步四个仓库的新标签与 PyQCU 标签归档。
+
+## 用户输入指令
+~tag:dev [~/configure,~/PyQCU,~/MyQCD,~/PyQCD],最后自动推送到远程
+随后确认授权进一步修复 PyQCU 的已推送历史标签冲突。
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+已完成：
+- `configure dev41` 创建并推送，指向 `01bdace`。
+- `PyQCU dev104` 创建并推送，指向 `56bfcff`。
+- `MyQCD dev8` 创建并推送，指向 `e32a356`。
+- `PyQCD dev25` 创建并推送，指向 `2d21a74`。
+- 四仓库 `tag-chain --check --remote origin` 全部 PASS，工作树全部 clean。
+
+PyQCU 修复：
+- 发现 `bug15`、`dev36`、`bug16`、`dev37`、`dev72` 位于主线外，导致受管标签链拓扑断裂。
+- 将五个完整原标签对象无损归档为 `archive/bug15`、`archive/dev36`、`archive/bug16`、`archive/dev37`、`archive/dev72`。
+- 删除本地与远程的五个旧受管引用，未改变归档对象、消息或目标提交。
+- 修复后受管链恢复为 `dev35 -> dev38` 与 `dev71 -> bug30`。
+
+验证与同步：
+- 四个仓库的 dev 标签均完成远端对象与 peeled commit 回读。
+- 四个仓库的分支当前均与 origin/main 一致。
+- configure 的日志提交继续位于 `dev41` 标签之后并已推送。
+- 未运行完整测试套件，因为本次未改变任何仓库 HEAD 内容。
+
+同步提示：
+其他机器需执行 `git fetch --prune --tags origin`，以获取新 dev 标签并清理 PyQCU 已迁移到 archive/ 的旧受管引用。
+--- report end ---
