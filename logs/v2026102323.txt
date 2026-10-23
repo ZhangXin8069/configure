@@ -1,0 +1,109 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-23 23:37:10 +0800
+批次: git-tools
+主任务: 修正跨仓库子模块拉取并统一 -all 文件名聚合逻辑
+触发原因: 任务完成
+摘要: 新增索引锁恢复、detached 默认分支恢复、back-sub 强制回退和动态 -all 文件名分派；9 项回归通过。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 根因定位
+- 目标: 修复 `zg-all-pull-sub.sh` 的索引锁与 detached HEAD 失败，新增强制远端覆盖子模块入口，并移除 `-all` 聚合器中的硬编码子脚本清单。
+- 命令/操作: 审计 `gpull.sh`、`gpull-sub.sh`、`zg-all-*.sh`、`gz-all-push.sh`、相关测试与 `bin/AGENTS.md`。
+- 关键输出: `cuda-skills` 的 `index.lock` 为 2026-10-21 遗留文件；`lamet-agent` 的 detached HEAD 不属于 `origin/main`。
+- 退出码: 0（只读审计）。
+- 证据与判断: 前者是过期锁，后者需要子模块专用的远端默认分支恢复策略，同时保留分歧提交。
+
+### S2 — 实现
+- 目标: 完成锁恢复、detached 恢复、back-sub 与动态聚合。
+- 命令/操作: 修改 `gpull.sh`、`gpull-sub.sh`，新增 `_git_lock.sh`、`_all_series.sh`、`gback-sub.sh` 及 back/back-sub 包装器族。
+- 关键输出: `zg-all-pull.sh`、`zg-all-pull-sub.sh`、`zg-all-back.sh`、`zg-all-back-sub.sh`、`gz-all-push.sh` 均按同目录文件名匹配，要求至少两个子系列并按名称顺序执行。
+- 退出码: 0。
+- 证据与判断: 生产目录中五类聚合器分别发现四个对应子系列，未匹配测试或 `-all` 文件。
+
+### S3 — 回归与交付检查
+- 目标: 验证正常、失败、锁、分歧和历史行为。
+- 命令/操作: 串行运行 9 个测试；执行全部 `bash -n`、权限检查、`git diff --check`、结构审计与快照校验。
+- 关键输出: 9/9 测试通过；语法、权限、diff、`form-audit --exclude '^data/'`、快照校验均通过。
+- 退出码: 0。
+- 证据与判断: 新增行为与此前 `gpull`/`gback` 回归均保持通过。
+
+## 验证与证据
+- 测试/检查: `gpull.test.sh`、`gpull-sub.test.sh`、`gback.test.sh`、`gback-sub.test.sh`、`zg-all-pull.test.sh`、`zg-all-pull-sub.test.sh`、`zg-all-back.test.sh`、`zg-all-back-sub.test.sh`、`gz-all-push.test.sh`。
+- 结果: 9/9 通过；`bash -n bin/*.sh`、可执行权限、`git diff --check`、结构审计（排除既有 `data/` 偏差）和快照校验通过。
+- 未验证项: 未直接执行真实跨仓库 pull/back，避免未经请求修改 `/root/configure` 与兄弟仓库工作树。
+
+## 变更与产物
+- 文件: `bin/_git_lock.sh`、`bin/_all_series.sh`、`bin/gpull.sh`、`bin/gpull-sub.sh`、`bin/gback-sub.sh`、五个聚合器、八个 back/back-sub 包装器、对应测试及 `bin/AGENTS.md`。
+- 产物: 支持过期索引锁隔离备份、detached 子模块远端默认分支恢复、强制覆盖子模块及动态 `-all` 分派。
+- 未改动范围: 未修改真实子模块工作树，未清理既有 stale lock，未暂存、提交、推送或打标。
+
+## 风险、限制与下一步
+- 风险: 完整结构审计仍会命中原有受跟踪的 `data/cache/**`；本次用 `--exclude '^data/'` 验证 `bin/` 范围，未擅自整改无关数据。
+- 阻塞: 无。
+- 下一步: 用户下次执行 `zg-all-pull-sub.sh` 时，2026-10-21 的过期索引锁会被移动到同目录 `.stale.<timestamp>.<pid>` 备份；分歧 detached 提交保留在 `refs/gpull-backups/`。
+
+## 用户输入指令
+修正zg-all-pull-sub.sh:"### Submodule: refer/git-rep/cuda-skills ###
+###gpull.sh is running...:2026-10-23-23-03-10###
+Repo:    /root/configure/refer/git-rep/cuda-skills
+Remote:  origin (https)
+Branch:  main
+Fetching origin
+From https://github.com/NVIDIA/skills
+ * branch              main       -> FETCH_HEAD
+Updating c31020ee..b7133685
+error: Unable to create '/root/configure/.git/modules/refer/git-rep/cuda-skills/index.lock': File exists.
+
+Another git process seems to be running in this repository, e.g.
+an editor opened by 'git commit'. Please make sure all processes
+are terminated then try again. If it still fails, a git process
+may have crashed in this repository earlier:
+remove the file manually to continue.
+ERROR: git pull failed with status 1.
+ERROR: Pull failed for submodule refer/git-rep/cuda-skills."### Submodule: refer/git-rep/lamet-agent ###
+###gpull.sh is running...:2026-10-23-23-03-18###
+Repo:    /root/PyQCD/refer/git-rep/lamet-agent
+Remote:  origin (https)
+Branch:  (detached HEAD)
+Fetching origin
+ERROR: Detached HEAD is not contained in origin/main; refusing to switch branches.
+Hint:  preserve local commits first:
+       git branch <backup-branch> && git checkout <target-branch>
+ERROR: Pull failed for submodule refer/git-rep/lamet-agent."### Submodule: refer/git-rep/kuqcd ###
+SKIP: refer/git-rep/kuqcd is not initialized (use --init to initialize it).
+
+### Submodule: refer/git-rep/DDalphaAMG ###
+SKIP: refer/git-rep/DDalphaAMG is not initialized (use --init to initialize it).
+
+### Submodule: refer/git-rep/DDalphaAMG-SM ###
+SKIP: refer/git-rep/DDalphaAMG-SM is not initialized (use --init to initialize it).
+
+### Submodule: refer/git",上述情况默认pull远程当前主分支的更新版,同时编写zg-all-back-sub.sh系列(即强制远程覆盖本地版),同时修改所有'-all'系列脚本的逻辑:{先须保证有多个与'-all'系列对应的子系列(例如'zg-myqcd-pull.sh'对应'zg-all-pull.sh',后续在'-all'系列的同文件目录下进行文件名匹配,再将匹配成功的接连运行,即'-all'系列无需在本脚本内列出所有子脚本)}
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+改动内容：
+- `gpull.sh` 增加有界索引锁等待；超过默认 300 秒的锁会原子移动为 `.stale.<timestamp>.<pid>` 备份，不直接删除。
+- `gpull-sub.sh` 默认把 detached 子模块恢复到远端默认分支；分歧提交保留在 `refs/gpull-backups/`。
+- 新增 `gback-sub.sh`、`zg-configure-back-sub.sh`、`zg-pyqcd-back-sub.sh`、`zg-myqcd-back-sub.sh`、`zg-pyqcu-back-sub.sh`、`zg-all-back-sub.sh`；旧 HEAD 与脏状态均先备份，再 reset/clean。
+- 新增对应父仓库 back 系列，并将 `zg-all-pull.sh`、`zg-all-pull-sub.sh`、`zg-all-back.sh`、`zg-all-back-sub.sh`、`gz-all-push.sh` 全部改为同目录文件名发现：至少两个匹配项，按名称排序顺序运行，失败继续并最终聚合非零。
+- 更新 `bin/AGENTS.md` 说明新语义。
+
+推理依据：
+- 用户提供的锁文件经检查是两天前的遗留锁，应在确认过期后隔离而非裸删。
+- detached 子模块需要以远端默认分支为目标，同时不能静默丢失本地提交，因此使用隐藏 backup ref。
+- 聚合器从子脚本文件名推导模式，消除维护硬编码清单的重复来源。
+
+验证结果：
+- 9 个相关 Shell 回归测试全部通过。
+- `bash -n bin/*.sh`、全部脚本可执行权限、`git diff --check`、快照校验通过。
+- `form-audit --strict --exclude '^data/'` 通过；不带排除时仅命中仓库既有受跟踪 `data/cache/**`，与本次无关。
+- 未执行真实跨仓库 pull/back，未修改真实子模块工作树，未暂存、提交或推送。
+
+后续步骤：
+- 直接运行 `zg-all-pull-sub.sh` 时将自动恢复该过期锁；如需丢弃并强制对齐远端版本，运行 `zg-all-back-sub.sh`，其输出会给出 backup refs 与 stash 位置。
+--- report end ---
