@@ -1,0 +1,70 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-10-24 00:03:39 +0800
+批次: tag-delivery
+主任务: 为 configure、PyQCU、MyQCD、PyQCD 创建并推送 dev 标签
+触发原因: 阶段成果
+摘要: configure dev41、MyQCD dev8、PyQCD dev25 已创建并推送；PyQCU 因既有已推送标签链冲突暂停。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 远程与标签预检
+- 目标: 为四个仓库创建 dev 标签并同步远程。
+- 命令/操作: fetch 分支与标签；检查工作树、HEAD/origin/main、下一 dev 编号、远端标签占用和历史标签链。
+- 关键输出: 四个仓库均 clean；configure `dev41`、PyQCU `dev104`、MyQCD `dev8`、PyQCD `dev25` 均未占用；所有远程主线可 fast-forward。
+- 退出码: 0。
+- 证据与判断: configure、MyQCD、PyQCD 历史链 PASS；PyQCU 历史链 FAIL。
+
+### S2 — 已交付标签
+- 目标: 对标签链正常的三个仓库完成标签闭环。
+- 命令/操作: 推送 main，创建注释标签，推送标签并回读对象。
+- 关键输出:
+  - `configure dev41` -> `01bdace30c38d38a99aa6ec5cb80e41589a52655`
+  - `MyQCD dev8` -> `e32a35605066765c8ca538ddcc5bfd85eb773bb6`
+  - `PyQCD dev25` -> `2d21a74484896f6e75c306c276d4a5050750b36b`
+- 退出码: 0。
+- 证据与判断: 三个注释标签与本地/远端对象一致；新增标签后的 tag-chain 检查全部 PASS。
+
+### S3 — PyQCU 阻塞
+- 目标: 判断 PyQCU 是否可安全创建 dev104。
+- 命令/操作: 全历史 tag-chain check 与 repair dry-run。
+- 关键输出: `dev37` 与 `dev38` 提交拓扑断裂；`bug30` 与 `dev72` 提交拓扑断裂。另有 dev38、bug30 两处可修正 follow 前缀候选。
+- 退出码: 1。
+- 证据与判断: 真正修复需要移动/重写已推送历史标签，属于未获授权的破坏性操作；`dev104` 未创建，PyQCU 未改动。
+
+## 验证与证据
+- 测试/检查: 工作树 clean、diff --check、fetch、remote fast-forward、标签名占用、tag-chain check、远端标签对象回读。
+- 结果: configure、MyQCD、PyQCD 3/3 标签创建并推送成功；PyQCU 因历史链冲突 blocked。
+- 未验证项: PyQCU 新标签未创建；未运行各仓库完整测试套件，因为本次仅创建标签且 HEAD 未变更。
+
+## 变更与产物
+- 文件: 本阶段日志与 logs 索引。
+- 产物: `configure dev41`、`MyQCD dev8`、`PyQCD dev25`。
+- 未改动范围: 未改写、删除或移动任何既有标签；未修改 PyQCU。
+
+## 风险、限制与下一步
+- 风险: PyQCU 旧标签链冲突若通过强推修复，会影响所有已拉取这些标签的协作者。
+- 阻塞: PyQCU `dev37/dev38`、`bug30/dev72` 的 peeled commit 拓扑不一致。
+- 下一步: 需用户明确决定是否保留历史并跳过 PyQCU，或授权进一步处理已推送标签。
+
+## 用户输入指令
+~tag:dev [~/configure,~/PyQCU,~/MyQCD,~/PyQCD],最后自动推送到远程
+
+## Agent 全文报告
+--- report begin ---
+状态：blocked
+
+已完成：
+- `configure dev41` 创建并推送，指向 `01bdace`。
+- `MyQCD dev8` 创建并推送，指向 `e32a356`。
+- `PyQCD dev25` 创建并推送，指向 `2d21a74`。
+- 三个仓库的新标签均通过远端对象回读和 tag-chain 全历史检查。
+
+未完成：
+- `PyQCU dev104` 未创建。
+- PyQCU 全历史标签链存在 4 个阻断问题：`dev37/dev38` 和 `bug30/dev72` 的提交拓扑不一致；修复需要移动或重写已推送标签，属于破坏性操作。
+- 未执行任何标签删除、移动、强推或改写。
+
+下一步：
+- 需明确决定是否保持 PyQCU 历史标签不变并跳过 dev104，或授权采用具体的破坏性修复方案。
+--- report end ---
