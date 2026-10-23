@@ -1,0 +1,73 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-23 23:50:18 +0800
+批次: git-recovery
+主任务: 恢复因误调用 zg-all-back.sh 可能丢失的工作进度
+触发原因: 任务完成
+摘要: 取证确认 gback 仅留下空 index commit，未完成 stash/reset；全部进度由 b89ca25 完整承接并已推送。
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 多源取证
+- 目标: 判断 2026-10-23 23:39:30 的误调用是否丢失工作进度。
+- 命令/操作: 检查 stash list、refs/stash reflog、HEAD reflog、reflog 全量时间窗、git fsck 不可达 commit、提交树与 submodule 指针。
+- 关键输出: 未发现新的 stash ref；HEAD reflog 无 23:39 的 reset；唯一相关悬挂 commit 为 `026090f`，消息 `index on main`，时间 23:39:39。
+- 退出码: 0。
+- 证据与判断: `git stash` 在创建 index commit 后被中断，没有形成工作树 stash，也没有执行 reset。
+
+### S2 — 内容核对
+- 目标: 确认当时的全部进度已进入后续提交。
+- 命令/操作: 比较 `026090f^..026090f`、`bc3cb5a..b89ca25`、submodule gitlink 和当前 HEAD。
+- 关键输出: 悬挂 index commit 与父提交 `bc3cb5a` 的树完全相同；`b89ca25` 于 23:40:03 提交了 37 个路径，包含全部脚本、测试、日志及四个更新后的 submodule 指针。
+- 退出码: 0。
+- 证据与判断: 误调用前的工作进度完整进入 `b89ca25`；该提交是当前 HEAD 的祖先并已推送。
+
+### S3 — 当前状态
+- 目标: 核对后续修复与当前未提交进度。
+- 命令/操作: 检查 HEAD/origin、提交链、进程和当前工作树。
+- 关键输出: HEAD 与 `origin/main` 均为 `63cef82`；`b89ca25` 是其祖先；当前 pull-sub 修复和日志仍完整存在于工作树；无相关孤儿进程。
+- 退出码: 0。
+- 证据与判断: 没有需要 apply 的 stash 或回滚操作；旧 stash `e53bea1` 属于 2026-09-28，与本次无关，保持不动。
+
+## 验证与证据
+- 测试/检查: `git stash list`、`git reflog show refs/stash`、`git reflog HEAD`、全 refs reflog 时间窗、`git fsck --full --no-reflogs --unreachable`、提交树 diff、submodule HEAD 对照、进程检查。
+- 结果: 唯一相关悬挂对象是无变更的 index commit；`b89ca25` 完整承接进度；`63cef82 == origin/main`；相关孤儿进程 0 个。
+- 未验证项: 无；中断瞬间的内存态无法从 Git 取证，但所有可见工作区和提交产物均有闭合证据。
+
+## 变更与产物
+- 文件: 未恢复或覆盖任何工作文件；保留现有 pull-sub 未提交修复。
+- 产物: 恢复审计结论与提交 SHA 证据。
+- 未改动范围: 未 apply/pop/drop stash，未 reset/checkout，未改写提交或 submodule。
+
+## 风险、限制与下一步
+- 风险: 悬挂 index commit `026090f` 可能在对象回收时消失，但其内容与 `bc3cb5a` 完全相同，不含独有进度。
+- 阻塞: 无。
+- 下一步: 无需恢复操作；继续使用当前工作树中的最新修复即可。
+
+## 用户输入指令
+恢复可能因上述错误调用zg-all-back.sh而丢失的更新进度
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+恢复结论：
+- 误调用没有造成可见更新丢失。
+- `gback.sh` 在 23:39:39 只创建了悬挂 index commit `026090f`，其树与父提交 `bc3cb5a` 完全相同，属于无变更的中间对象。
+- 没有得到新的 stash ref，HEAD reflog 也没有 23:39 的 `reset --hard` 记录，说明 stash/reset 未完成。
+- 当时的完整修改随后由 `b89ca25` 在 23:40:03 提交，包含 37 个路径、相关脚本/测试/日志以及四个更新后的 submodule gitlink。
+- `zg-all-back-sub.sh` 的后续职责修复位于 `63cef82`，当前 HEAD 与 `origin/main` 都是该提交。
+- 当前 `zg-all-pull-sub.sh` 的新修复和日志仍在工作树中，未被误调用影响。
+- 相关 `zg-all-*`、`gback`、`gpull` 孤儿进程为 0。
+
+恢复操作：
+- 没有执行 `stash apply/pop`、`reset`、`checkout` 或 submodule 回退。
+- 旧 stash `e53bea1` 属于 2026-09-28，与本次无关，保持不动。
+
+验证证据：
+- `b89ca25` 是当前 HEAD 的祖先。
+- `63cef82 == origin/main`。
+- 四个受影响的 submodule 当前 HEAD 与 `b89ca25` 中的 gitlink 指针一致。
+- 唯一相关悬挂对象 `026090f` 相对父提交为空 diff。
+- 未发现可恢复的新工作树 stash。
+--- report end ---
