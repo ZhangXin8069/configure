@@ -1,0 +1,95 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-25 05:56:36 +0800
+批次: 20261025-docker-wsl-guides
+主任务: 扩充 lib/_docker 的 Docker 与 WSL 实用配置指南
+触发原因: 任务完成
+摘要: 新增 WSL 2 配置、import-in-place、迁移与磁盘维护指南，扩充 Docker Desktop、Compose、排障和安全边界
+Git 根目录: /root/configure
+
+## 关键日志
+
+### S1 - 现状与规范确认
+- 目标: 在 `/root/configure/lib/_docker` 中补充 Docker 与 WSL 实用配置指南。
+- 命令/操作: 读取 `AGENTS.md`、`setup.md` 及 auto/all/form/log 技能规范。
+- 关键输出: 目录原仅包含 `setup.md`，内容聚焦镜像、容器、GPU 与导入导出。
+- 退出码: 0
+- 证据与判断: 采用 Docker/WSL 分文件结构，保留现有 Docker 内容并增加 WSL 专项指南。
+
+### S2 - 官方语法核对
+- 目标: 核对高风险命令和配置项。
+- 命令/操作: 查阅 Microsoft Learn 的 WSL basic commands、wsl-config、disk-space、filesystems、networking，以及 Docker Docs 的 WSL 2 backend 与 GPU 文档。
+- 关键输出: 确认 `wsl --import-in-place <Distribution Name> <FileName>`、`wsl --export --vhd`、`.wslconfig`、`/etc/wsl.conf`、VHDX 压缩和 Docker Desktop WSL Integration 的适用边界。
+- 退出码: 0
+- 证据与判断: 文档命令依据官方语法编写，破坏性步骤均明确要求单独确认。
+
+### S3 - 文档实现
+- 目标: 增加可直接使用的 Docker 与 WSL 配置指南。
+- 命令/操作: 修改 `AGENTS.md`、`setup.md`，新增 `wsl.md`。
+- 关键输出: 增加 Docker Desktop WSL 集成、资源检查、Compose/GPU、卷备份、端口与安全边界；新增 WSL 基线、配置、import-in-place、克隆/恢复、磁盘压缩、网络、GPU、故障表和检查清单。
+- 退出码: 0
+- 证据与判断: 文档区分 Docker Desktop 自管理数据与普通 WSL 发行版，避免误迁移或误注销。
+
+### S4 - 修正复查
+- 目标: 消除 PowerShell/Linux 命令块混用和含糊表述。
+- 命令/操作: 将 `systemd-detect-virt` 改为经 WSL 执行的命令，移除受 PowerShell 路径展开影响的 `--cd ~`，明确 Compose 强制重建只保留命名卷。
+- 关键输出: 修正后围栏成对、命令语言边界清晰。
+- 退出码: 0
+- 证据与判断: 定向搜索未再命中旧错误命令。
+
+## 验证与证据
+- 测试/检查: `git diff --check -- lib/_docker`
+- 结果: 退出 0，无输出。
+- 测试/检查: Markdown 代码围栏计数
+- 结果: `fence_lines=100`，数量为偶数，全部闭合。
+- 测试/检查: 尾随空白、冲突标记与 `TBD/FIXME` 扫描
+- 结果: 退出 0，无命中。
+- 测试/检查: `form-audit.sh --root /root/configure --strict --quiet --exclude '^data/'`
+- 结果: 退出 0。
+- 测试/检查: `form-snapshot-verify.sh --quiet`
+- 结果: 退出 0。
+- 未验证项: 当前为 Linux 工作区，无法实机执行 PowerShell、WSL 2、Docker Desktop 和 diskpart 命令；已按 Microsoft Learn 与 Docker Docs 官方语法交叉核对。
+
+## 变更与产物
+- 文件: `/root/configure/lib/_docker/AGENTS.md`
+- 文件: `/root/configure/lib/_docker/setup.md`
+- 文件: `/root/configure/lib/_docker/wsl.md`
+- 产物: Docker Desktop 与 WSL 2 操作文档，包含 `wsl --import-in-place` 示例及安全迁移流程。
+- 未改动范围: 未修改任何系统配置，未执行 `wsl --shutdown`、`wsl --unregister`、容器删除、镜像清理、Git 暂存、提交或推送。
+
+## 风险、限制与下一步
+- 风险: 全库严格 `form-audit` 会被仓库既有、已跟踪的 `data/cache/codex-*` 文件阻断；该问题早于本次任务且不属于本次文档改动。
+- 阻塞: 无。
+- 下一步: 在目标 Windows 环境按文档先运行只读检查；需要实际使用 Compose 时再执行 `docker compose config` 验证最终路径和 GPU 配置。
+
+## 用户输入指令
+将更多的docker与wsl的实用配置指南写入本目录,例如“wsl --import-in-place Ubuntu-New "D:\WSL\Ubuntu-New\ext4.vhdx"”
+继续
+
+## Agent 全文报告
+--- report begin ---
+finished
+
+**改动内容**
+- [setup.md](/root/configure/lib/_docker/setup.md:35) 扩充 Docker Desktop 与 WSL Integration、资源/存储、Compose + GPU、命名卷备份、构建上下文、端口日志、安全边界和排障。
+- [wsl.md](/root/configure/lib/_docker/wsl.md:123) 新增 WSL 2 专项指南，覆盖 `.wslconfig`、`/etc/wsl.conf`、`wsl --import-in-place`、克隆/恢复/迁移、VHDX 压缩、网络、GPU 与故障处理。
+- [AGENTS.md](/root/configure/lib/_docker/AGENTS.md:3) 更新目录职责，并明确注销发行版、磁盘压缩和清理操作必须显式确认。
+
+**推理依据**
+- `--import-in-place` 只接受现有 ext4 VHDX，且注册后直接使用该磁盘；因此指南要求先 `wsl --shutdown`、确认名称唯一、保留备份并验证新发行版。
+- Docker Desktop 自建发行版和数据 VHDX 不应套用普通 WSL 迁移流程，相关操作统一回到 Docker Desktop 设置界面。
+- `wsl --export --vhd` 和“导入新名称后验证、再决定是否注销旧发行版”的流程比手工移动注册磁盘更可回滚。
+- 所有删除、覆盖、注销和压缩步骤均标注风险，没有自动执行。
+
+**验证结果**
+- `git diff --check -- lib/_docker`：通过。
+- Markdown 围栏检查：`100` 个围栏行，全部闭合。
+- 尾随空白、冲突标记、`TBD/FIXME`：无命中。
+- `form-audit --strict --exclude '^data/'`：通过。
+- `form-snapshot-verify --quiet`：通过。
+- 未实机执行 Windows/WSL/Docker 命令，已按 Microsoft Learn 和 Docker Docs 官方语法核对。
+- 全库严格 `form-audit` 仍会命中仓库既有 `data/cache/codex-*` 跟踪文件，与本次改动无关。
+
+**后续步骤**
+在目标 Windows 环境先执行文档中的只读检查；若使用 Compose，再用 `docker compose config` 验证最终路径与 GPU 配置。未暂存、提交或推送任何改动。
+--- report end ---
