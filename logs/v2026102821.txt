@@ -1,0 +1,75 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-28 21:18:08 +0800
+批次: codex-op-v2-launcher
+主任务: 修复 OpenCode V2 下 op 启动器传入非法 --port 的问题
+触发原因: 任务完成
+摘要: V2 TUI 移除非法 --port，恢复命令改用 run --standalone；语法、配置、定向启动和 V2 回归通过
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 复现初始故障
+- 目标: 复现 `op go` 在 OpenCode V2.2.0 下未进入会话的问题。
+- 命令/操作: 检查用户提供的运行清单与 `/root/configure/data/runs/20261028T205835.VncfHq/agent.log`。
+- 关键输出: `Unrecognized flag: --port in command opencode`
+- 退出码: 1
+- 证据与判断: 失败发生在 OpenCode CLI 参数解析阶段；`opencode 2.2.0` 顶层/TUI 参数不包含 `--port`，该参数只属于 `opencode serve`。
+
+### S2 — 根因定位
+- 目标: 确认 V1/V2 参数与恢复链差异。
+- 命令/操作: 对比 `opencode --help`、`opencode run --help`、`opencode serve --help` 与 `bin/agent.sh` TUI 参数构造。
+- 关键输出: V2 TUI 接受 `--standalone/--auto/--prompt`；V2 `run` 接受 `--standalone`，不接受旧的恢复参数 `--attach`。
+- 退出码: 0
+- 证据与判断: `bin/agent.sh` 无条件为 TUI 构造端口并追加 `--port`，导致 OpenCode 2.2.0 直接退出；旧恢复命令也不符合 V2 CLI。
+
+### S3 — 最小修复
+- 目标: 仅修正 V2 参数构造，保留 V1 行为。
+- 命令/操作: V2 不计算或追加 TUI `--port`；V2 中断恢复改为 `run --standalone -s`。V1 分支保持 `--port` 与 `--attach`。
+- 关键输出: `bin/agent.sh:1834` 至 `1847`。
+- 退出码: 不适用
+- 证据与判断: 改动只涉及 V2 参数分流，并新增 V2 TUI 禁止 `--port` 的回归断言。
+
+### S4 — 验证
+- 目标: 验证实际 CLI、启动器参数和真实启动行为。
+- 命令/操作: `bash -n bin/agent.sh`；`bash -n bin/agent.test.sh`；`bash lib/_opencode/config.test.sh`；`git diff --check`；完整 `bin/agent.test.sh`；`opencode` 参数帮助检查；真实 `op go` 10 秒烟测。
+- 关键输出: 语法检查退出码 0；配置测试 `PASS`；V2 启动器测试 `PASS`；真实运行创建 session `ses_e7d61f1a7ffedjG2SnSY0Zjrsf` 并进入执行；烟测由外部超时停止，未出现 `Unrecognized flag`。
+- 退出码: 针对性检查均为 0；真实 TUI 烟测由超时终止，运行清单 `last_exit=143`、`last_reason=收到终止信号`。
+- 证据与判断: 目标启动路径已恢复。完整测试在 OpenCode V2 用例之后，于既有 secure_binary 自动安装日志隔离断言失败；该失败不在本次改动路径内，未将其误报为本次修复通过。
+
+## 验证与证据
+- 测试/检查: `bash -n bin/agent.sh`、`bash -n bin/agent.test.sh`、`bash lib/_opencode/config.test.sh`、`git diff --check`。
+- 结果: 全部退出码 0；配置测试输出 `PASS: _opencode config.sh V2 原生配置与 V1 兼容分支`。
+- 测试/检查: 完整 `bin/agent.test.sh`。
+- 结果: `PASS: OpenCode V2 原生配置、standalone、JSON 会话解析与 TUI 参数兼容`；后续既有 secure_binary 用例失败，与本次 V2 参数补丁无调用关系。
+- 测试/检查: `opencode 2.2.0` 实际参数解析。
+- 结果: V2 TUI 参数组合与 `run --standalone` 恢复组合均被接受。
+- 测试/检查: 真实 `op go` 烟测。
+- 结果: 创建会话并进入执行；仅因 10 秒硬超时收到 SIGTERM，未再出现非法参数错误。
+- 未验证项: 未等待真实模型提示词完成，以避免产生不必要的长模型调用；已验证启动、会话创建和执行开始。
+
+## 变更与产物
+- 文件: `/root/configure/bin/agent.sh`
+- 产物: V2 TUI 不再传 `--port`；V2 恢复命令改用 `run --standalone`；V1 分支不变。
+- 文件: `/root/configure/bin/agent.test.sh`
+- 产物: 新增 V2 TUI 不允许出现 `--port` 的回归断言。
+- 未改动范围: 未修改 OpenCode 安装版本、provider 配置、凭据、系统配置或 Git 历史。
+
+## 风险、限制与下一步
+- 风险: 中断恢复命令通过了 CLI 参数验证，但没有人为制造真实 TUI 崩溃来执行完整恢复回合。
+- 阻塞: 无。
+- 下一步: 无需本次提交或推送；交由用户在实际 TUI 中断场景继续观察恢复链。
+
+## 用户输入指令
+用户报告 `op go` 启动输出 OpenCode 帮助，随后要求继续修复。
+
+## Agent 全文报告
+--- report begin ---
+finished
+改动内容：修复 `op` 的 OpenCode V2 TUI 参数链。V2 不再向顶层 TUI 传 OpenCode 2.2.0 不支持的 `--port`，中断恢复改用受支持的 `run --standalone -s`；V1 的 `--port/--attach` 行为保持不变，并新增 V2 回归断言。
+
+推理依据：原始运行日志明确报告 `Unrecognized flag: --port in command opencode`；`opencode --help` 显示 `--port` 仅存在于 `opencode serve`，同时 V2 `run --help` 不再接受旧恢复参数 `--attach`。
+
+验证结果：`bash -n bin/agent.sh`、`bash -n bin/agent.test.sh`、`lib/_opencode/config.test.sh`、`git diff --check` 均通过；完整测试中的 OpenCode V2 用例通过。真实 `op go` 烟测创建 session 并进入执行，未再出现非法参数错误，随后由 10 秒硬超时正常终止。完整测试后续在既有 secure_binary 日志隔离断言失败，与本次改动无关。
+
+后续步骤：未提交、未推送；真实 TUI 崩溃后的恢复回合尚未人为演练。
+--- report end ---

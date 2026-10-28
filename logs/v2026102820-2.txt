@@ -1,0 +1,72 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-28 20:57:08 +0800
+批次: _opencode installer
+主任务: 修复 opencode 安装脚本默认版本 404
+触发原因: 任务完成
+摘要: 默认版本 1.18.31→2.2.0，镜像探测与隔离安装验证通过
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 复现与证据
+- 目标: 修复 `bash lib/_opencode/install.sh` 默认安装 404。
+- 命令/操作: 运行安装脚本；用 curl 探测 `https://opencode.ai/files/bin/<version>/` 各版本与资产。
+- 关键输出: `curl: (22) The requested URL returned error: 404`；1.18.31/1.19.5 → 404，2.0.0/2.1.0/2.2.0 → 206。
+- 退出码: 原始失败退出码 22（curl -f）。
+- 证据与判断: 镜像仅提供 V2（2.x）二进制；默认版本 1.18.31 属 V1 轨，镜像上没有该版本，URL 必然 404。
+
+### S2 — 根因与修复
+- 根因: `DEFAULT_VERSION/DEFAULT_VER=1.18.31` 与 `opencode.ai/files/bin` 镜像的可用版本范围不匹配。
+- 修复: install.sh / install.bat 默认版本改为 2.2.0（上游最新活跃版）；AGENTS.md 与 setup.md 同步。
+- 未提交、未推送。
+
+### S3 — 验证
+- 真实镜像: 隔离 HOME 下安装 2.2.0，脚本自验输出 `opencode v2.2.0`。
+- 资产矩阵: 脚本可构造的 12 个 linux/darwin/windows 资产名在 2.2.0 全部返回 206。
+- 桩镜像回归: 无参数默认路径请求 `/2.2.0/opencode-linux-x64.tar.gz`，下载、解压、安装、自验全部通过。
+- 静态检查: `bash -n install.sh`、`bash -n config.sh`、`git diff --check` 均通过。
+
+## 验证与证据
+- 测试/检查: 真实下载安装、资产存在性探测、桩镜像端到端回归、bash -n、git diff --check。
+- 结果: 全部通过；`opencode v2.2.0`。
+- 未验证项: Windows 端 install.bat 未在 Windows 实机执行；仅验证其资产 URL 可用。
+
+## 变更与产物
+- 文件: `lib/_opencode/install.sh`、`lib/_opencode/install.bat`、`lib/_opencode/AGENTS.md`、`lib/_opencode/setup.md`。
+- 产物: 无新增产物；临时验证目录已清理。
+- 未改动范围: 未改动 config.sh、config.test.sh；未修改系统配置。
+
+## 风险、限制与下一步
+- 风险: 默认版本是固定值，未来镜像若清理旧版本仍可能 404；`--new` 可始终取最新。
+- 阻塞: 无。
+- 下一步: 用户直接重跑 `bash lib/_opencode/install.sh`；如需最新版用 `--new`。
+
+## 用户输入指令
+➜ /root/configure/lib/_opencode git:(main) ✗ bash install.sh
+============================================================
+  OpenCode installer: linux/x64
+  version: 1.18.31
+  asset:   opencode-linux-x64.tar.gz
+============================================================
+curl: (22) The requested URL returned error: 404
+
+## Agent 全文报告
+--- report begin ---
+✓ 修复完成
+  根因: 安装脚本默认版本 1.18.31 属 V1 轨，而 opencode.ai/files/bin 镜像只提供 2.x 二进制，下载 URL 必然 404
+  证据:
+  - curl: (22) 404 @ /1.18.31/opencode-linux-x64.tar.gz
+  - 镜像探测: 1.18.31/1.19.5 = 404；2.0.0/2.1.0/2.2.0 = 206
+  - 上游最新: https://opencode.ai/update/api/latest/cli/npm → 2.2.0
+  - GitHub anomalyco/opencode v1.18.31 资产存在，说明不是版本号笔误，而是该镜像不托管 1.x
+  改动:
+  - lib/_opencode/install.sh:3,10  默认版本 1.18.31 → 2.2.0
+  - lib/_opencode/install.bat:3,14 默认版本 1.18.31 → 2.2.0
+  - lib/_opencode/AGENTS.md:7、lib/_opencode/setup.md:9,17,21,40 文档同步
+  验证:
+  - 真实镜像 2.2.0 在隔离 HOME 安装成功，脚本自验 opencode v2.2.0
+  - 2.2.0 全部 12 个平台/架构资产名均返回 206
+  - 桩镜像回归无参数默认路径: 请求 /2.2.0/opencode-linux-x64.tar.gz 并安装成功
+  - bash -n install.sh/config.sh 通过；git diff --check 通过
+  后续: 直接重跑 bash lib/_opencode/install.sh；需要始终最新用 --new。改动未提交。
+--- report end ---

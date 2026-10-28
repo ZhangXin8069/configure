@@ -1,0 +1,82 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-28 21:26:38 +0800
+批次: bin launcher opencode v2
+主任务: 修复 op/ops 在 opencode v2 启动失败
+触发原因: 任务完成
+摘要: 移除 V2 TUI --port 与恢复 --attach，op go 实测恢复；63 PASS/1 无关失败
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 派发与复现
+- 目标: 修复 op/ops 在 opencode v2 下启动失败。
+- 命令/操作: 经 agent-dispatch.sh 派发子代理（--task-file，继承父启动链）；主 agent 独立复现真实 TUI。
+- 关键输出: `op go` 打印启动横幅后，opencode 2.2.0 输出 `DESCRIPTION/USAGE` 帮助并退出；agent.log: `Unrecognized flag: --port in command opencode`。
+- 退出码: 子代理派发 ok=true，run_id=20261028T205837.vNF0DJ。
+- 证据与判断: 启动器在 V2 TUI 参数中注入 `--port`，恢复命令注入 `--attach`；v2.2.0 顶层 TUI 仅支持 `--standalone/--server/--auto/--continue/--session/--prompt`，run 子命令不支持 `--attach`。
+
+### S2 — 修复
+- 根因: bin/agent.sh 无条件分配 TUI 端口，且在 V2 分支追加 v2 不支持的 `--port`；恢复命令使用已失效的 `--attach`。
+- 修复: 仅 V1 分配端口；V2 TUI 不再传 `--port`；V2 恢复命令改为 `run --standalone -s {session_id}`；测试新增 V2 TUI 不得含 `--port` 的断言。
+- 文件: bin/agent.sh:1834-1836、1841（删除）、1844；bin/agent.test.sh:525。
+
+### S3 — 验证
+- 真实 `op go`（pty，25s 超时）: rc=124，TUI 持续运行；无 `Unrecognized flag`、无帮助输出。
+- 测试套件（清空继承的 AGENT_PARENT_* 后）: 63 PASS / 1 FAIL；OpenCode 相关两行均 PASS（含新增断言）。
+- lib/_opencode/config.test.sh: rc=0，PASS。
+- `opencode run --help` 确认 `--standalone/-s/--model/--agent/--format/--auto/--print-logs/--log-level` 均受支持。
+- `bash -n bin/agent.sh`、`bash -n bin/agent.test.sh`、`git diff --check` 均通过。
+
+## 验证与证据
+- 测试/检查: 真实 TUI 启动、仓库测试套件、config.test.sh、CLI 帮助、语法与 diff 检查。
+- 结果: OpenCode V2 相关用例 2/2 PASS；63 PASS，1 FAIL。
+- 未验证项: 唯一 FAIL 为 secure-home VS Code 路径断言（与 op/opencode 无关，属既有/环境相关）；未用真实 v1 二进制回归 V1 TUI；恢复命令未在真实瞬时故障中触发，仅验证参数可解析。
+
+## 变更与产物
+- 文件: bin/agent.sh、bin/agent.test.sh。
+- 产物: 无新增仓库产物；/tmp 验证日志仅作证据。
+- 未改动范围: config.sh、config.test.sh、安装脚本；未触碰工作区既有 run_codex 改动与 logs 未跟踪文件。
+
+## 风险、限制与下一步
+- 风险: V1 TUI 端口/--attach 逻辑保留但未用真实 v1 二进制实测；ops 与 op 共用同一 TUI 代码路径，未单独以 secure_binary 实测。
+- 阻塞: 无。
+- 下一步: 直接运行 `op` / `op go`；如需 V1 回归，需提供 v1 二进制。
+
+## 用户输入指令
+派发子代理解决:{op系列使用v2版本时启动失败}
+
+➜ /root/configure/lib/_opencode git:(main) ✗ op go
+###op in /root/configure/bin is running...:2026-10-28-20-58-32###
+============================================================
+  OpenCode: build | auto | opencode-go/deepseek-v4.1-flash（途径默认） (max) | v2
+  run: 20261028T205835.VncfHq
+  log: /root/configure/data/runs/20261028T205835.VncfHq/agent.log
+  state: /root/configure/data/runs/20261028T205835.VncfHq/manifest.env
+  context: 3 层说明文件（清单：/root/configure/data/runs/20261028T205835.VncfHq/context.txt）
+  user-input list: /root/configure/data/runs/20261028T205835.VncfHq/inputs.txt
+  project context: /root/configure（分层说明文件清单已注入 prompt）
+  mode: TUI interactive
+============================================================
+DESCRIPTION
+  OpenCode command line interface
+
+USAGE
+  opencode <subcommand> [flags] [<directory>]
+...
+###op in /root/configure/bin is done......:2026-10-28-20-58-36###root@68bb03cf529b
+
+## Agent 全文报告
+--- report begin ---
+✓ 子代理派发与整合完成
+  任务: 修复 op/ops 在 opencode v2.2.0 下启动失败
+  派发: agent-dispatch.sh ok=true，run_id=20261028T205837.vNF0DJ
+  根因: V2 TUI 被注入 v2 不支持的 `--port`（恢复命令另注入已失效的 `--attach`），
+        opencode 解析失败后打印帮助并退出。
+  改动: bin/agent.sh:1834-1836,1841,1844；bin/agent.test.sh:525
+  验证:
+  - 真实 `op go` TUI: rc=124（超时存活），无 Unrecognized flag / 无帮助输出
+  - 测试套件: 63 PASS / 1 FAIL（唯一 FAIL 为 secure-home 路径断言，与 op 无关）
+  - OpenCode V2 用例 2/2 PASS（含新增“不得传 --port”断言）
+  - lib/_opencode/config.test.sh rc=0；bash -n 与 git diff --check 通过
+  遗留: 未用真实 v1 二进制回归 V1 TUI；ops 未单独以 secure_binary 实测。
+--- report end ---

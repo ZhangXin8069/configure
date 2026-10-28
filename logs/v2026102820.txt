@@ -1,0 +1,94 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-10-28 20:40:52 +0800
+批次: codex-0.165-compat
+主任务: 修复 Codex 0.165 standalone / co 的 daemon、--add-dir 与 Code Mode 告警
+触发原因: 任务完成
+摘要: co 兼容 Codex 0.165 standalone：关闭 daemon 自启、修复 --remote 下 --add-dir 冲突、安装 code-mode 宿主并完成回归
+Git 根目录: /root/configure
+
+## 关键日志
+### S1 — 复现与根因定位
+- 目标: 修复 `codex` 报 `this CLI has no complete local package`、`co go` 报 `--add-dir is not supported with --remote`、Code Mode 宿主缺失三类问题。
+- 命令/操作:
+  - `codex --version` → `codex-cli 0.165.0`；`/root/.local/bin/codex` 为 standalone 单文件 ELF。
+  - 失败 run 日志 `/root/configure/data/runs/20261028T201825.98V9Pb/agent.log` → `Error: --add-dir is not supported with --remote. Configure additional workspace roots on the server.`
+  - `codex app-server --help`、`codex features list`、`codex app-server generate-json-schema` 与二进制字符串定位。
+  - 官方 npm 平台包 `@openai/codex@0.165.0-linux-x64` 中 `bin/codex` 与当前安装二进制 sha256 一致（c06a67fd…），仅缺 `bin/codex-code-mode-host`。
+- 证据与判断:
+  - Codex ≥0.165 TUI 默认 `daemon_auto_start`，daemon 需完整本地包（`CODEX_HOME/packages/app-server-daemon`、`codex-package.json`）；standalone 只有单二进制，故失败。
+  - co 启动器自建 run 目录 app-server 并传 `--remote`，同时仍向 TUI 传 `--add-dir`，被 0.165 明确拒绝。
+  - `code_mode_host` 默认 stable=true，但 standalone 包不含宿主二进制。
+### S2 — 代码与配置修复
+- 目标: 启动器、安装脚本与用户配置同时修复，保证单机与未来新机均不复发。
+- 命令/操作:
+  - 修改 `bin/agent.sh`：注入 `features.daemon_auto_start=false`；检测同目录 `codex-code-mode-host` 决定 `features.code_mode_host`；`--add-dir` 仅在无 app-server 的本地 TUI 回退路径追加。
+  - 修改 `lib/_codex/install.sh`：从同一 GitHub release 安装 `codex-code-mode-host-$target.tar.gz`，资产缺失或解压失败时告警并跳过。
+  - `cp -a ~/.codex/config.toml ~/.codex/config.toml.bak.20261028203146` 后执行 `codex features disable daemon_auto_start`、`codex features disable code_mode_host`。
+  - 从官方 release 安装 `/root/.local/bin/codex-code-mode-host`（74MB，sha256 `522935d4…`，与 npm 平台包一致），再 `codex features enable code_mode_host`。
+  - 更新 `bin/AGENTS.md`、`lib/_codex/{AGENTS.md,setup.md,config.toml}`。
+- 退出码: 配置命令 rc=0；安装命令 rc=0。
+### S3 — 回归验证
+- 目标: 三条用户可见路径全部实测。
+- 命令/操作:
+  - `bash -n bin/agent.sh`、`bash -n lib/_codex/install.sh` → OK；`tomli` 解析两份 config.toml → OK。
+  - `timeout 8 script -qec 'codex' /dev/null` → rc=124（TUI 持续运行），无错误字符串。
+  - `timeout -s INT 8 script -qec 'co go' /dev/null` → run `20261028T203920.zvhXhs`，state=finished，无 `--add-dir`/Code Mode/daemon 告警。
+  - `agent-dispatch.sh --agent co --provider go --model deepseek-v4.1-flash --strength max --task '只回复 OK…'` → `ok=true, result=OK, exit_code=0`，run `20261028T203702.X1Xq0e`，日志无 Code Mode 告警。
+  - install.sh 宿主安装块用已下载资产单独执行 → 解压、执行 `--help`、sha256 校验均通过。
+  - 测试产生的 app-server 残留进程已清理，无遗留进程。
+- 证据与判断: 修复前 `co` TUI 因 `--add-dir`+`--remote` 立即退出；修复后 TUI 持续运行并正常结束；安装宿主前 exec 日志有 Code Mode 告警，安装后消失。
+
+## 验证与证据
+- 测试/检查: shell 语法、TOML 解析、裸 `codex` TUI、`co go` TUI、co headless 派发、install.sh 宿主块、进程残留检查。
+- 结果: 全部通过；co 派发返回 `{"ok":true,...,"result":"OK","exit_code":0}`。
+- 未验证项: 共享 daemon 模式未启用（standalone 无完整包，按设计关闭）；Windows 端未改（npm 安装自带完整包）；未做真机 macOS 验证。
+
+## 变更与产物
+- 文件: `bin/agent.sh`、`lib/_codex/install.sh`、`lib/_codex/config.toml`、`lib/_codex/AGENTS.md`、`lib/_codex/setup.md`、`bin/AGENTS.md`。
+- 产物: `/root/.local/bin/codex-code-mode-host`；备份 `/root/.codex/config.toml.bak.20261028203146`。
+- 未改动范围: Windows 启动器、协议桥、模型目录生成逻辑。
+
+## 风险、限制与下一步
+- 风险: 宿主二进制需与 codex 版本匹配；升级 codex 后应同步重装宿主，否则启动器按缺失处理并关闭该 feature。
+- 阻塞: 无。
+- 下一步: 如需共享 daemon（跨会话浏览/队列），改用官方 npm 完整包或 `codex app-server daemon bootstrap`；`preferred_auth_method` 仍被 0.165 忽略，可按需从用户配置移除。
+
+## 用户输入指令
+终端转录：`codex` 启动报 `this CLI has no complete local package; install a packaged Codex CLI or use the standalone installer`；随后 `co go` 启动后退回。补充消息：`Code Mode is unavailable because failed to spawn code-mode host /root/.local/bin/codex-code-mode-host: host executable was not found...`；`解决上述co系列bug`；`~fast`。
+
+## Agent 全文报告
+--- report begin ---
+任务性质：{代码}。已修复 Codex 0.165 standalone 下暴露的三处 co 系列问题，并完成实测回归。
+
+改动内容
+1. `bin/agent.sh`
+   - 统一注入 `features.daemon_auto_start=false`，避免 standalone 单文件安装触发共享 daemon 的“完整本地包”检查。
+   - 按 `codex-code-mode-host` 是否与 codex 同目录决定 `features.code_mode_host`（缺失时关闭，存在时开启），支持 `CODEX_CODE_MODE_HOST=1/0/auto` 覆盖。
+   - 仅在 app-server 启动失败、回退本地 TUI 时追加 `--add-dir`；连接 run 目录 app-server（`--remote`）时不再传，规避 Codex 0.165 的 `--add-dir is not supported with --remote`。
+2. `lib/_codex/install.sh`
+   - 安装主二进制后，尝试从同一 release 安装 `codex-code-mode-host`；旧版本无资产或解压失败时告警跳过，不阻塞安装。
+3. 本机环境
+   - 安装 `/root/.local/bin/codex-code-mode-host`（74MB，sha256 与官方 npm 平台包及 release 资产一致）。
+   - `~/.codex/config.toml` 增加 `[features] daemon_auto_start=false`、`code_mode_host=true`；原文件已备份为 `~/.codex/config.toml.bak.20261028203146`。
+4. 文档
+   - 更新 `bin/AGENTS.md`、`lib/_codex/{AGENTS.md,setup.md,config.toml}`，记录兼容策略、环境变量与安装行为。
+
+推理依据
+- Codex 0.165 TUI 默认自动启动共享 app-server daemon，而 daemon 需要 `CODEX_HOME/packages/app-server-daemon` 等完整包布局；standalone 发布只有单一二进制，因此普通 `codex` 启动失败，`--no-daemon`/关闭 feature 可绕过。
+- co 启动器并不依赖共享 daemon：它在 run 目录自建 app-server 并通过 `--remote` 连接；但 0.165 明确拒绝 `--add-dir` 与 `--remote` 组合，导致 TUI 立即退出。将该参数限定到本地回退路径即可，工作区由服务端 cwd（即项目工作目录）决定。
+- 官方 npm 平台包中的 `bin/codex` 与当前安装二进制 sha256 完全相同（c06a67fd…），说明缺失的只是伴生宿主；安装官方 `codex-code-mode-host` 比永久禁用 Code Mode 更彻底。
+
+验证结果
+- `bash -n` 两份脚本通过；两份 TOML 解析通过。
+- 裸 `codex`：TUI 持续运行 8s，无 `no complete local package` 等错误。
+- `co go`：TUI 正常启动并结束，run `20261028T203920.zvhXhs` state=finished，无 `--add-dir`/Code Mode/daemon 告警。
+- `co` headless 派发：`ok=true, result=OK, exit_code=0`（run `20261028T203702.X1Xq0e`）；安装宿主前同路径日志有 Code Mode 告警，安装后消失。
+- install.sh 宿主安装块用官方资产单独验证：解压、执行、sha256 均通过；测试进程已全部清理。
+
+后续步骤
+- 共享 daemon 模式仍未启用（需要官方 npm 完整包或 `codex app-server daemon bootstrap`）；当前 co 按需自建 app-server，不影响 TUI/驱动。
+- 升级 codex 后建议同步重装匹配版本的 `codex-code-mode-host`；未安装时启动器会自动关闭该 feature。
+- `~/.codex/config.toml` 中 `preferred_auth_method` 仍被 0.165 忽略并产生一条启动告警，属旧键清理，未纳入本次改动。
+- 未提交、未推送任何 Git 变更。
+--- report end ---
