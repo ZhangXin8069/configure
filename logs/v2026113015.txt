@@ -1,0 +1,97 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-11-30 15:29:54 +0800
+批次: lib/_snsc 安装脚本/环境变量/文档
+主任务: _snsc 脚本 $HOME 化与鲁棒性增强
+触发原因: 任务完成
+摘要: 清除 /public/home/zhangxin 硬编码，安装脚本重写为幂等 POSIX sh，sysroot.sh 与 conda 钩子改为 $HOME 推导并加告警
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+
+### S1 — 定位硬编码路径与现状
+- 目标：把 lib/_snsc 下的配置脚本中的 `/public/home/zhangxin` 替换为 `${HOME}` 推导，并增强鲁棒性与输出提示。
+- 命令/操作：`grep -rn '/public/home/zhangxin' lib/_snsc`；读取 sysroot.sh、vscode-sysroot-ursetto-env.sh、setup.md、AGENTS.md、envs/.../activate.d/env_vars.sh。
+- 关键输出：命中 4 处——安装脚本 2 处（tgz、sysroot.sh）、setup.md 1 处说明、conda 钩子 1 处 `. /public/home/zhangxin/env.sh`。
+- 证据与判断：`sysroot.sh` 本身已用 `$HOME`，但无路径校验与告警；安装脚本无幂等、无错误处理、无输出分级；conda 钩子缺文件判断。
+
+### S2 — 重写 sysroot.sh
+- 目标：路径全部由 `$HOME` 推导，缺件告警且不中断 shell。
+- 命令/操作：改为 `_snsc_sysroot_root=${HOME:+$HOME/.vscode-server/sysroot}`，分别判断 HOME 未设置 / 目录缺失 / 链接器缺失 / patchelf 不可执行，末尾 `unset` 临时变量。
+- 关键输出：dash 与 bash 下 source 均导出三个 VSCODE_SERVER_* 变量；HOME 未设置与目录缺失时输出警告且返回 0。
+- 证据与判断：`exit=0`（四种边界场景），变量泄漏检查 `<unset>`。
+
+### S3 — 重写 vscode-sysroot-ursetto-env.sh
+- 目标：POSIX sh 幂等安装器，资源按脚本目录定位、目标取 `$HOME`，带输出提示与错误处理。
+- 命令/操作：新增 `--check`/`--force`/`--no-bashrc`/`-q`/`--help`；`SNSC_SYSROOT_TGZ` 覆盖包路径；`script_dir` 由 `$0` 推导；日志函数 `log/warn/die`；trap 清理暂存区。
+- 关键输出：`--check` 六项逐条报告；安装/幂等/force 全部 exit=0。
+- 证据与判断：见 S4 回归数据。
+
+### S4 — 修复：只读 sysroot 无法原地覆盖解压
+- 目标：`--force` 与不完整安装可重装。
+- 命令/操作：复现 `tar -xzf` 到已有 sysroot 失败（`Cannot open: File exists`，145KB 错误输出）；改为解压到 `$dest/.sysroot.staging.$$` 后 `mv` 替换；随后发现只读目录跨父目录 rename 报 `Permission denied`，补 `chmod u+w` 后再 `mv`，并在备份上恢复只读位。
+- 关键输出：`--force` 退出码 0，生成 `sysroot.bak.<时间戳>`，暂存区无残留。
+- 证据与判断：最小复现 `mv` 失败 → `chmod 755` 后成功，确认为 EACCES 而非 tar 问题。
+
+### S5 — 修复：误用拦截在管道/source 下的兼容
+- 目标：阻止 `source 脚本` 与 `cat 脚本 | sh` 产生副作用。
+- 命令/操作：初版用 `return 1`，bash 管道下报 `can only return from a function or sourced script`；改为 `return 1 2>/dev/null || exit 1`；提示文本去掉 `${BASH_SOURCE:-$0}` 展开（dash 下 `Bad substitution`）。
+- 关键输出：四种误用路径（管道 dash/bash、source bash/dash）均 exit=1，且真实 `$HOME` 的 `.bashrc` 与 `sysroot.sh` mtime 未变。
+- 证据与判断：`stat -c %Y` 前后一致。
+
+### S6 — conda 激活钩子
+- 目标：去掉 `. /public/home/zhangxin/env.sh` 硬编码。
+- 命令/操作：改为 `_snsc_env=${HOME:+$HOME/env.sh}`，存在则 source，缺失时警告后继续。
+- 关键输出：READY=1 短路、env.sh 存在加载（MARKER=loaded）、缺失告警后继续、递归防护，四处均 exit=0。
+
+### S7 — 文档同步
+- 目标：setup.md 与 AGENTS.md 反映新行为。
+- 命令/操作：重写 setup.md 的「资源/安装/启用/验证」节，补充 `--check`、暂存区替换、备份清理与只读权限说明；AGENTS.md 更新三个条目描述。
+- 关键输出：`grep -rn '/public/home/zhangxin' lib/_snsc` 无命中。
+
+### S8 — 事故与恢复
+- 目标：如实记录一次越界写入。
+- 命令/操作：验证 bash 管道执行时误用 `cat vscode-sysroot-ursetto-env.sh | bash`（未设置 HOME 覆盖），脚本按设计执行到真实 `$HOME`，创建 `~/.vscode-server/sysroot`（92MB）、安装 `sysroot.sh`、向 `~/.bashrc` 追加一行 source。
+- 关键输出：`~/.bashrc` 由 89 字节增至 179 字节（仅追加第 5 行 90 字节，原有 4 行保留）；`ls -l ~/.vscode-server` 显示 `sysroot/` 与 `sysroot.sh`。
+- 证据与判断：未删除该安装（删除属五类需显式确认操作），在报告中标注为用户决策项；本机 Ubuntu 26.04 / glibc 2.43 不需要该兼容层。
+
+## 验证与证据
+
+- 语法：`dash -n` 与 `bash -n` 对 3 个脚本文件全部通过。
+- 安装器回归（隔离 HOME）：全新安装、二次幂等（3 项跳过）、`--check` 6/6 通过、`--force` 备份替换、`--no-bashrc` 不创建 bashrc、`-q` 零输出、缺 patchelf 自动重解压、坏包 exit=1、不可写 exit=1、HOME 未设置 exit=1、未知选项 exit=2、`--help` exit=0。
+- 误用拦截：管道 dash/bash 与 source dash/bash 全部 exit=1，且无副作用。
+- 路径健壮性：含空格脚本路径与含空格 `$HOME` 下安装、预检、source 全部成功。
+- 变量验证：三个 `VSCODE_SERVER_*` 在 dash/bash source 后均可用，`patchelf --version` 输出 `patchelf 0.18.0`。
+- 未验证项：未在真实 CentOS 7 / glibc 2.28 节点执行；VS Code Remote 实际连接未测。
+
+## 变更与产物
+
+- 文件：`lib/_snsc/sysroot.sh`、`lib/_snsc/vscode-sysroot-ursetto-env.sh`、`lib/_snsc/setup.md`、`lib/_snsc/AGENTS.md`、`lib/_snsc/envs/zhangxin-snsc/etc/conda/activate.d/env_vars.sh`。
+- 产物：`git diff --stat` 5 文件，+324/-43。
+- 未改动范围：`vscode-sysroot-x86_64-linux-gnu.tgz`、`envs/` 其余内容。
+
+## 风险、限制与下一步
+
+- 风险：验证期间脚本被误执行到真实 `$HOME`，已安装 92MB sysroot 并改动 `~/.bashrc`（追加 1 行 source）。本机 glibc 2.43 不需要该层；删除需用户显式确认。
+- 阻塞：无。
+- 下一步：如需清理，`chmod -R u+rwX ~/.vscode-server && rm -rf ~/.vscode-server` 并删除 `~/.bashrc` 第 5 行。
+
+## 用户输入指令
+
+将本目录下的配置脚本中的"/public/home/zhangxin"替换为"${HOME}",增强本目录下的鲁棒性与通过性,并增添一定的输出提示
+
+## Agent 全文报告
+
+--- report begin ---
+已完成 `lib/_snsc` 的改造：清除全部 `/public/home/zhangxin` 硬编码，两个 shell 脚本与 conda 激活钩子改为 `$HOME` 推导，并补齐幂等、错误处理与分级输出。
+
+改动内容：
+- `sysroot.sh`：路径统一由 `$HOME` 推导，分别告警 HOME 未设置 / sysroot 缺失 / 链接器缺失 / patchelf 不可执行，不再让 VS Code Server 在启动阶段报晦涩的链接器错误。
+- `vscode-sysroot-ursetto-env.sh`：重写为 POSIX sh 幂等安装器，支持 `--check`（六项只读预检）/`--force`/`--no-bashrc`/`-q`/`--help` 与 `SNSC_SYSROOT_TGZ`；按脚本所在目录定位 tgz，解压到暂存区再替换（规避只读 sysroot 无法覆盖解压），旧版自动备份为 `sysroot.bak.<时间戳>`，`~/.bashrc` 幂等追加（兼容识别旧式 `source ~/...`）。
+- `envs/zhangxin-snsc/etc/conda/activate.d/env_vars.sh`：改为 `$HOME/env.sh`，缺失时警告后继续。
+- `setup.md`、`AGENTS.md`：同步新行为、选项与回滚方式。
+
+验证结果：dash/bash 语法全通过；隔离 HOME 下安装、幂等、`--check` 6/6、`--force` 备份替换、错误分支退出码（1/1/1/2）与含空格路径均符合预期；误用（source / 管道）被拦截且无副作用。
+
+需要你决定：验证过程中一次管道执行把脚本跑到了真实 `$HOME`，已创建 `~/.vscode-server`（92MB）并向 `~/.bashrc` 追加一行 source。本机是 Ubuntu 26.04 / glibc 2.43，不需要该兼容层。要清理的话执行 `chmod -R u+rwX ~/.vscode-server && rm -rf ~/.vscode-server` 并删除 `~/.bashrc` 第 5 行（删除类操作需你确认）。
+--- report end ---

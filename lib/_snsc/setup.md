@@ -49,56 +49,63 @@ SNSC 的 module 名称和 `/public/soft/...` 路径只适用于该集群；其�
 | 文件 | 用途 |
 |---|---|
 | `vscode-sysroot-x86_64-linux-gnu.tgz` | x86_64 Linux 预编译 sysroot |
-| `sysroot.sh` | 导出 `VSCODE_SERVER_CUSTOM_GLIBC_*` |
-| `vscode-sysroot-ursetto-env.sh` | 原始一次性安装脚本 |
+| `sysroot.sh` | 导出 `VSCODE_SERVER_CUSTOM_GLIBC_*`，路径由 `$HOME` 推导，缺件时告警 |
+| `vscode-sysroot-ursetto-env.sh` | 幂等安装脚本：解压、安装 `sysroot.sh`、写 `~/.bashrc` |
 
-## 可移植安装
+## 安装
 
-原始 `vscode-sysroot-ursetto-env.sh` 含 `/public/home/zhangxin/configure/...` 硬编码路径，只适用于该共享部署。其他位置使用下面的等价流程：
+两个脚本都不含固定家目录路径：资源按脚本所在目录定位，安装目标取自 `$HOME`，因此可从任意克隆位置执行，在共享部署（`/public/home/<user>/...`）和本地家目录下行为一致。
 
 ```bash
-repo_root="$HOME/configure"
-test -f "$repo_root/lib/_snsc/vscode-sysroot-x86_64-linux-gnu.tgz"
-
-mkdir -p "$HOME/.vscode-server"
-tar -xzf "$repo_root/lib/_snsc/vscode-sysroot-x86_64-linux-gnu.tgz" \
-  -C "$HOME/.vscode-server"
-install -m 0644 "$repo_root/lib/_snsc/sysroot.sh" \
-  "$HOME/.vscode-server/sysroot.sh"
+sh lib/_snsc/vscode-sysroot-ursetto-env.sh --check   # 只读预检，不写任何文件
+sh lib/_snsc/vscode-sysroot-ursetto-env.sh           # 正式安装（幂等，可重复执行）
 ```
 
-检查关键路径：
+安装脚本的行为：
+
+| 场景 | 处理 |
+|---|---|
+| `sysroot/` 已完整 | 跳过解压；`--force` 强制重装 |
+| 已安装的 `sysroot.sh` 与源文件一致 | 跳过覆盖；内容变化时自动更新 |
+| `~/.bashrc` 已有 source 行（含旧式 `source ~/...`） | 跳过追加，不产生重复行 |
+| 压缩包损坏、目录不可写、`HOME` 未设置 | 明确报错并以非 0 退出 |
+| 缺少 `patchelf` 或动态链接器 | 输出警告，便于定位兼容层是否真正就绪 |
+
+其它选项与手工等价流程：
 
 ```bash
-test -x "$HOME/.vscode-server/sysroot/usr/bin/patchelf"
-test -f "$HOME/.vscode-server/sysroot/lib/ld-linux-x86-64.so.2"
+sh lib/_snsc/vscode-sysroot-ursetto-env.sh --no-bashrc   # 不改动 ~/.bashrc
+sh lib/_snsc/vscode-sysroot-ursetto-env.sh -q           # 只输出警告与错误
+SNSC_SYSROOT_TGZ=/path/to/other.tgz sh lib/_snsc/vscode-sysroot-ursetto-env.sh
+```
+
+脚本以 POSIX sh 编写，`dash`/`bash` 均可执行；写入 `~/.bashrc` 的行带文件存在性判断：
+
+```bash
+if [ -f "$HOME/.vscode-server/sysroot.sh" ]; then . "$HOME/.vscode-server/sysroot.sh"; fi
 ```
 
 ## 启用
 
-只在需要兼容层的远程 Shell 中 source：
+安装脚本已写入 `~/.bashrc`；只想在当前 shell 临时启用时：
 
 ```bash
-source "$HOME/.vscode-server/sysroot.sh"
+. "$HOME/.vscode-server/sysroot.sh"
 ```
 
-如需写入 `.bashrc`，使用幂等检查，避免重复追加：
-
-```bash
-line='source "$HOME/.vscode-server/sysroot.sh"'
-grep -Fqx "$line" "$HOME/.bashrc" 2>/dev/null || printf '%s\n' "$line" >> "$HOME/.bashrc"
-```
-
-原始安装脚本会无条件追加，重复执行会产生多行 source。
+`sysroot.sh` 在 `$HOME/.vscode-server/sysroot` 缺失或 `patchelf` 不可执行时会打印警告并跳过变量设置，不会中断 shell 启动。
 
 ## 验证
 
 ```bash
-bash -n lib/_snsc/sysroot.sh
-bash -n lib/_snsc/vscode-sysroot-ursetto-env.sh
-bash -c 'source "$HOME/.vscode-server/sysroot.sh"; printf "%s\n" "$VSCODE_SERVER_CUSTOM_GLIBC_LINKER"'
+sh -n lib/_snsc/sysroot.sh                    # dash 语法检查（bash -n 亦可）
+sh -n lib/_snsc/vscode-sysroot-ursetto-env.sh
+sh lib/_snsc/vscode-sysroot-ursetto-env.sh --check
+sh -c '. "$HOME/.vscode-server/sysroot.sh"; printf "%s\n" "$VSCODE_SERVER_CUSTOM_GLIBC_LINKER"'
 "$HOME/.vscode-server/sysroot/usr/bin/patchelf" --version
 ```
+
+`--check` 逐项报告压缩包、配置、`sysroot/`、`sysroot.sh` 与 `~/.bashrc` 的状态，全部通过时退出码为 0。
 
 随后从本机重新连接 VS Code Remote。失败时检查远程日志中实际启动的 server 路径和动态链接器错误。
 
@@ -119,6 +126,12 @@ export CODEX_BIN=/absolute/path/to/codex
 ```bash
 mv "$HOME/.vscode-server/sysroot" "$HOME/.vscode-server/sysroot.bak.$(date +%Y%m%d-%H%M%S)"
 mv "$HOME/.vscode-server/sysroot.sh" "$HOME/.vscode-server/sysroot.sh.bak.$(date +%Y%m%d-%H%M%S)"
+```
+
+`--force` 重装时会自动把旧 `sysroot/` 改名为 `sysroot.bak.<时间戳>`，确认新版可用后自行删除；旧备份与 sysroot 内部目录为只读权限，清理前先放开写位：
+
+```bash
+chmod -R u+rwX "$HOME/.vscode-server"/sysroot.bak.* && rm -rf "$HOME/.vscode-server"/sysroot.bak.*
 ```
 
 同时移除 `.bashrc` 中对应 source 行。不要删除整个 `~/.vscode-server`，除非已确认不需要远程扩展、设置和缓存。

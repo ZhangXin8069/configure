@@ -1618,3 +1618,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## lib/_snsc 安装脚本/环境变量/文档 - final - 2026-11-30 15:29:54 +0800
+- 主任务: _snsc 脚本 $HOME 化与鲁棒性增强
+- 日志文件: logs/v2026113015.txt
+- 文件大小: 8113 bytes
+- 触发原因: 任务完成
+- 关键内容: 清除 /public/home/zhangxin 硬编码，安装脚本重写为幂等 POSIX sh，sysroot.sh 与 conda 钩子改为 $HOME 推导并加告警
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

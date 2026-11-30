@@ -16,4 +16,12 @@ if [ "${ZHANGXIN_SNSC_READY:-}" = "1" ]; then
     return 0
 fi
 
-. /public/home/zhangxin/env.sh
+# 路径按 $HOME 推导：共享部署下 $HOME 即家目录，无需写死 /public/home/<user>
+_snsc_env=${HOME:+$HOME/env.sh}
+if [ -n "$_snsc_env" ] && [ -f "$_snsc_env" ]; then
+    . "$_snsc_env"
+else
+    printf '%s\n' "[zhangxin-snsc] 警告: 未找到 ${_snsc_env:-<HOME 未设置>/env.sh}" >&2
+    printf '%s\n' "[zhangxin-snsc] 跳过 env.sh 加载；请先运行 configure/lib/snsc-v*/env.sh 部署" >&2
+fi
+unset _snsc_env
