@@ -213,6 +213,7 @@ ln -s "$PWD/lib/<name>-vYYYYMMDD/env.sh" ~/env.sh
 | `claude-code-v*` | [`../_claude-code/setup.md`](../_claude-code/setup.md) | Claude Code 离线安装与卸载 |
 | `zerotier-v*` | [`../_zerotier/setup.md`](../_zerotier/setup.md) | ZeroTier 安装、授权与组网 |
 | `dcu-v*`、`bscc-v*`、`lingsheng-v*` | [`../_slurm/setup.md`](../_slurm/setup.md) | 集群作业模板、DCU/GPU 资源与 DSUB |
+| `ac9r-v*` | [`../ac9r-v20261202/AGENTS.md`](../ac9r-v20261202/AGENTS.md) | AC9R 宿主机 DTK 25.04.2 双 soname、torch/PyQUDA 共存与 OpenSSL 1.1 前缀 |
 | `x99-v*` | [`../_ssh/setup.md`](../_ssh/setup.md)、[`../_docker/setup.md`](../_docker/setup.md) | Windows 工作站 SSH 入口与容器镜像构建记录 |
 | `aistudio-v*`、`laptop-v*`、`npu-v*`、`phone-v*`、`usb-v*` | 无独立稳定入口 | 机器/平台专属快照，按目录内 `AGENTS.md` 使用 |
 

@@ -144,6 +144,7 @@ grep -nE 'partition|time|gres|ntasks|user|account|source' lib/dcu-v20260227/*.sh
 | `dcu-v20261020`、`v20261027` | Slurm `kshdnormal` | `v20261020` 为四卡休眠探针；`v20261027` 增加单卡模板；`sleep.sh` 缺 `--time`，`1dcu_sleep.sh` 已补 10 分钟 |
 | [`../bscc-v20261015/sleep.sh`](../bscc-v20261015/sleep.sh) | Slurm GPU | `--gpus=1`、`--time=5`，正文 `sleep 600s`；时限与正文不一致，提交前必须改 |
 | [`../lingsheng-v20261030/env.sh`](../lingsheng-v20261030/env.sh) | DSUB | 把 `sinfo/squeue/sbatch/scancel` 映射为 `dinfo/djob/dsub/dkill`；队列 `q_hpcapp` |
+| [`../ac9r-v20261202/env.sh`](../ac9r-v20261202/env.sh) | DCU DTK 25.04.2 | 清空 `LOADEDMODULES`/`_LMFILES_` 再 `module load`（该机 purge/unload 失效）；`sbatch` 构建 QUDA/PyQUDA |
 
 可复用模式：
 
@@ -151,6 +152,7 @@ grep -nE 'partition|time|gres|ntasks|user|account|source' lib/dcu-v20260227/*.sh
 - `salloc`/`sbatch` 模板中的分区、账号、用户、`--gres` 语法和 `source` 路径都是集群专属；复制后先用 `grep -nE 'partition|time|gres|user|account|source'` 检查。
 - `dcu-v20261027/1dcu_sleep.sh` 使用 `--gres dcu:1`（空格），与其他模板的 `--gres=dcu:8` 不同；不同 Slurm 版本的解析行为不一致，提交前用小作业或 `sbatch --test-only` 验证。
 - `sleep.sh` 一类探针必须声明 `--time`；`--time=5` 与 `sleep 600s` 同时出现时，作业会被时限杀死，不能用来测 10 分钟稳定性。
+- 某些 Modules 实现的 `purge`/`unload` 不可靠（`LOADEDMODULES` 残留），且 `module` 是 bash 函数，接管道会在子 shell 执行而丢掉环境。遇到模块互相 conflict 时，改用 `unset LOADEDMODULES _LMFILES_` 后直接 `module load`，并用 `: "${VAR:?}"` 断言加载成功。
 
 ## 安全使用流程
 
