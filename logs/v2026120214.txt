@@ -1,0 +1,64 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-02 14:28:05 +0800
+批次: ac9r-absorb
+主任务: 吸收 ac9r 环境配置经验并登记索引
+触发原因: 任务完成
+摘要: 新增 ac9r AGENTS.md、登记 _env/_slurm 索引，提交 3ad6d41 与 dev72 标签已推送
+Git 根目录: /work/home/ac9rhm6bgh/configure
+
+## 关键日志
+### S1 — 判定任务与吸收边界
+- 目标: 吸收 ac9r 宿主机新增环境配置经验，补入 AGENTS.md 说明并交付 push/tag。
+- 命令/操作: git status / git log / tag-baseline.sh --latest / absorb_inventory.py --base dev71
+- 关键输出: 工作树干净；基线 dev71；唯一入库候选 lib/ac9r-v20261202/env.sh；_bashrc、_zshrc 被 .gitignore:8 忽略。
+- 退出码: 0
+- 证据与判断: 版本化目录全库唯一缺少 AGENTS.md；DTK/QUDA 经验在 _slurm/_snsc/_env 中均无记录。
+
+### S2 — 事实核对
+- 目标: 确保文档描述与实际文件一致。
+- 命令/操作: diff -u lib/_bashrc lib/ac9r-v20261202/_bashrc；diff -q lib/_zshrc lib/ac9r-v20261202/_zshrc；grep -c 'configure/env.sh'
+- 关键输出: _zshrc 逐字一致（diff 无输出）；_bashrc 为系统最简版且环境链计数为 0；.gitignore 命中来源为第 8 行 '*'; sysroot.sh 写入行与 lib/_snsc/vscode-sysroot-ursetto-env.sh:98 一致。
+- 退出码: 0
+- 证据与判断: 修正初稿中关于 .gitignore 第 4 节与 heredoc 笔误的两处错误描述。
+
+## 验证与证据
+- 测试/检查: bash -n lib/ac9r-v20261202/env.sh；form-audit.sh --strict --quiet；form-data-tracking-check.sh；configure-check.sh；form-large-files-check.sh；git diff --check；tag-chain.sh --check --remote origin
+- 结果: 全部通过（audit_rc=0、data_rc=0、large_rc=0、diffcheck_ok、chain PASS）；configure-check 仅 1 条既有 WARN（plugins 无 plugin.json，与本次无关）。
+- 未验证项: DTK module 加载、sbatch 构建 QUDA/PyQUDA 需在 AC9R 计算节点执行，本次未运行。
+
+## 变更与产物
+- 文件: 新增 lib/ac9r-v20261202/AGENTS.md；修改 lib/_env/setup.md、lib/_slurm/setup.md。
+- 产物: 提交 3ad6d41；标签 dev72 已推送。
+- 未改动范围: env.sh 内容未改动；本地忽略的 _bashrc/_zshrc 未入库。
+
+## 风险、限制与下一步
+- 风险: 该快照含 /public/software 路径与 DCU 构建脚本，跨机器不可直接复用。
+- 阻塞: 无。
+- 下一步: 在 AC9R 计算节点按 AGENTS.md 验证 DTK 加载与 QUDA 构建。
+
+## 用户输入指令
+吸收新增的环境配置经验,完成后push~tag
+" _bashrc/_zshrc"中的内容需要在{/work/home/ac9rhm6bgh/configure/lib/ac9r-v20261202}中说明
+
+## Agent 全文报告
+--- report begin ---
+已把 AC9R 宿主机的新增配置经验吸收进仓库，只处理入库的 env.sh，并把两份本地忽略文件的真实内容写进同目录 AGENTS.md。
+
+改动内容:
+- 新增 lib/ac9r-v20261202/AGENTS.md（122 行）：DTK 25.04.2 双 soname 取舍、LOADEDMODULES 清空后加载、CUDA 变量、OpenSSL 1.1 前缀、QUDA/PyQUDA 构建与三个函数、mamba init，以及 _bashrc/_zshrc 的文件性质与差异。
+- lib/_env/setup.md 版本快照索引新增 ac9r-v* 行。
+- lib/_slurm/setup.md 集群快照表与可复用模式各补一条。
+
+推理依据:
+- absorb 清单仅 1 个入库候选；_bashrc/_zshrc 被 .gitignore 默认规则忽略，因此不能作为仓库文件引用，只能在 AGENTS.md 中说明。
+- 全库唯一缺少 AGENTS.md 的版本目录就是 ac9r，且 DTK/QUDA 经验在 _slurm/_snsc/_env 中零记录。
+- 关键差异: _zshrc 与 lib/_zshrc 逐字一致；_bashrc 是系统最简版，不 source configure/env.sh，即该机 bash 会话没有仓库环境链，仅 zsh 有。
+
+验证结果:
+- bash -n 通过；form-audit --strict、data-tracking、large-files、configure-check 全部通过；git diff --check 干净。
+- tag-chain --check --remote origin PASS。
+
+交付:
+- 提交 3ad6d41 已推送 main；注释标签 dev72 已创建并推送，follow dev71。
+--- report end ---
