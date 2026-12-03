@@ -485,8 +485,11 @@ _check_zda_alias() {
     [[ "$output" == "$fake_root/lib/python3.12/site-packages" ]] ||
         _fail "$shell_path 的重复 zda 让 PYTHONPATH 出现重复：$output"
 
-    # _ZDA_SKIP_LIBPATH=1 时不注入 conda 的 lib，其他变量照常
+    # _ZDA_SKIP_LIBPATH=1 时不注入 conda 的 lib，其他变量照常。
+    # 先在子 shell 里清空父环境的值，否则 HPC 等场景下继承的 LIBRARY_PATH
+    # 会让 `LIB=<unset>` 断言误报失败。
     output=$(HOME="$fake_home" _ZDA_SKIP_LIBPATH=1 "$shell_path" -c '
+        unset LD_LIBRARY_PATH LIBRARY_PATH
         source "$1" >/dev/null 2>&1
         _zda_activate_base >/dev/null 2>&1
         printf "LD=%s\nLIB=%s\nCPATH=%s\n" \
