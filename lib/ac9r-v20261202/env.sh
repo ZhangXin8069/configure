@@ -26,15 +26,32 @@ case "$DTKROOT" in
     *"dtk-$DTK_VERSION") ;;
     *) echo "env.sh: DTKROOT=$DTKROOT 与期望 $DTK_VERSION 不符" >&2 ;;
 esac
-export CUDAROOT=$DTKROOT/cuda
-export CUDA_PATH=$CUDAROOT
-export CUDA_HOME=$CUDAROOT
-export CUDA_BIN_PATH=$CUDA_PATH/bin
-export PATH=$CUDA_BIN_PATH:$PATH
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$CUDA_PATH/lib64
+# DTK 的 CUDA 兼容层（nvcc/dcc + CUDA 12.6 头与库）。
+# 官方入口是 <DTKROOT>/cuda/env.sh —— 它负责设置 CUDA_PATH/CUDA_HOME/
+# CUDA_BIN_PATH/PATH/LD_LIBRARY_PATH/LIBRARY_PATH/C_INCLUDE_PATH/
+# CPLUS_INCLUDE_PATH 与 CUDAARCHS，比手工拼这些变量可靠。
+# 注意 <DTKROOT>/cuda 是软链到 cuda-12，真正的 env.sh 在那两个层级之下。
+if [ -f "$DTKROOT/cuda/env.sh" ]; then
+    pushd "$DTKROOT/cuda" >/dev/null 2>&1
+    source ./env.sh
+    popd >/dev/null 2>&1
+else
+    echo "env.sh: 未找到 $DTKROOT/cuda/env.sh，CUDA 兼容层可能不可用" >&2
+fi
+# 兜底：官方 env.sh 缺失时仍给出可用路径（保持旧行为）。
+export CUDAROOT=${CUDA_PATH:-$DTKROOT/cuda}
+export CUDA_PATH=${CUDA_PATH:-$CUDAROOT}
+export CUDA_HOME=${CUDA_HOME:-$CUDAROOT}
+export CUDA_BIN_PATH=${CUDA_BIN_PATH:-$CUDA_PATH/bin}
+case ":$PATH:" in
+    *":$CUDA_BIN_PATH:"*) ;;
+    *) export PATH=$CUDA_BIN_PATH:$PATH ;;
+esac
+export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}:$CUDA_PATH/lib64
 export C_INCLUDE_PATH=$CUDA_PATH/include${C_INCLUDE_PATH:+:${C_INCLUDE_PATH}}
 export CPLUS_INCLUDE_PATH=$CUDA_PATH/include${CPLUS_INCLUDE_PATH:+:${CPLUS_INCLUDE_PATH}}
-export CUDAARCHS=52
+# DTK Z100SM 是 gfx906；官方 env.sh 设 CUDAARCHS=75，这里由调用方按需覆盖。
+export CUDAARCHS=${CUDAARCHS:-75}
 
 # ------------------------------------------------------------
 # OpenSSL 1.1（DTK torch 2.1.0 wheel 的硬依赖）
@@ -157,3 +174,85 @@ fi
 unset __mamba_setup
 # <<< mamba initialize <<<
 mamba activate base
+# ------------------------------------------------------------
+# UCX：禁用 cuda 传输层模块（2026-12-03 加）
+#
+# 为什么：conda UCX 1.22 的 libuct_cuda.so.0 的 DT_NEEDED 里含 libcuda.so.1，
+# 而全机唯一的 libcuda.so.1 在 DTK 的 CUDA 兼容层里
+# （/public/software/compiler/dtk-25.04.2/cuda/cuda/lib64/libcuda.so.1）。
+# 本文件上面 source $DTKROOT/cuda/env.sh 会把它放进运行期 LD_LIBRARY_PATH，
+# 于是 libuct_cuda 能被 dlopen；MPI_Init 时 pml_ucx -> ucp_init -> uct_md_open
+# -> uct_cuda_copy_md_is_dmabuf_supported 调 cuDeviceGetAttribute(124)，
+# DTK 桩不支持该枚举值 -> abort(6)，整个进程死掉（srun rc=134）。
+#
+# 症状（修复前）：任何 `import mpi4py` / `pyquda.init()` 在 DCU 计算节点上：
+#   [ERROR] The enumeration passed in is invalid ... para: 124
+#   libcuda.so.1(cuDeviceGetAttribute+0xca)
+#   libuct_cuda.so.0(uct_cuda_copy_md_is_dmabuf_supported+0x3f)
+#   libuct.so.0(uct_md_open) / libucp.so.0(ucp_init_version)
+#   libmpi.so.40(mca_pml_ucx_open)
+#   Aborted (core dumped)
+#
+# UCX_MODULES 的语法是「基线+减法」，但只有负项时正项列表为空，等于全部可选
+# 模块都不加载（sm/self/tcp/sysv/posix 编译在 libucs 里，不受影响）。
+# 要保留 IB 又要禁 cuda，改成 `export UCX_MODULES=cma,ib,rdmacm`。
+# 注意 `UCX_MODULES=all,-cuda` 的减法**不生效**，cuda 仍会加载。
+#
+# 恢复原状：删掉本段，或 `export UCX_MODULES=all`。
+# ------------------------------------------------------------
+export UCX_MODULES="${UCX_MODULES:--cuda}"
+
+# ------------------------------------------------------------
+# conda libstdc++ 前置（KUPL/CUDA 后端必需，2026-12-03）
+# ------------------------------------------------------------
+# 症状：`python -m pyqcu --json` 报
+#   kupl: {"available": false,
+#          "error": "OSError: /usr/lib64/libstdc++.so.6:
+#                    version `GLIBCXX_3.4.20' not found
+#                    (required by .../pyqcu/kupl/libqcu.so)"}
+#
+# 根因：系统 /usr/lib64/libstdc++.so.6 是 RHEL7 的旧版，
+#       最高只到 GLIBCXX_3.4.19；而 libqcu.so 用 conda-forge
+#       gcc 16.2.0 编译，需要 3.4.20+。
+#       ~/miniforge3/lib/libstdc++.so.6.0.36 是新的，但运行时
+#       默认解析到 /usr/lib64，不会自动用 conda 的。
+#
+# 解法：把 conda 的 lib 目录前置到 LD_LIBRARY_PATH。
+#       验证：前置后 kupl 与 cuda 都变 available=true。
+# ------------------------------------------------------------
+case ":${LD_LIBRARY_PATH:-}:" in
+    *":$HOME/miniforge3/lib:"*) ;;
+    *) export LD_LIBRARY_PATH="$HOME/miniforge3/lib:${LD_LIBRARY_PATH:-}" ;;
+esac
+
+# ------------------------------------------------------------
+# MPI 组件路径隔离（关键！2026-12-03）
+# ------------------------------------------------------------
+# 症状：在 DCU 计算节点上，只要当前 shell 里先跑过 `srun --mpi=pmix`，
+#       之后任何 `import mpi4py.MPI` / `python -m pyqcu --selftest` /
+#       `laplacian_matvec(backend='cuda')` 全部 SIGSEGV：
+#
+#   Signal: Segmentation fault (11), Address not mapped
+#   [ 1] libc.so.6(_IO_vfprintf)
+#   [ 2] libc.so.6(vasprintf)
+#   [ 3] libc.so.6(asprintf)
+#   [ 4] /opt/hpc/software/mpi/hpcx/v2.11.0/gcc-7.3.1/lib/openmpi/mca_btl_vader.so
+#   [ 5] ~/miniforge3/lib/libopen-pal.so.80(mca_btl_base_select)
+#   [ 6] ~/miniforge3/lib/libmpi.so.40(mca_bml_r2_component_init)
+#
+# 根因：**HPC-X 2.11 的 MCA 组件被 conda OpenMPI 5.0.11 加载**。
+#       srun --mpi=pmix 会把 /opt/hpc/.../openmpi 塞进 MCA 搜索路径，
+#       而这些 .so 是 OpenMPI 4.x ABI 编译的，与 5.0.11 的结构体布局
+#       不兼容 -> btl_vader 在 asprintf 时访问越界 -> 段错误。
+#
+# 解法：把 MCA 组件搜索路径**钉死**在 conda 自己的目录。
+#       实测：设置后 --selftest 三层全 PASS（torch/kupl/cuda），
+#       laplacian_matvec(backend='cuda') 也恢复正常。
+#
+# 注意：这个变量只影响 MCA 组件搜索，不影响 libmpi 本身的解析，
+#       所以 srun --mpi=pmix 仍能正常工作（走 PMIx 而非 MCA）。
+# ------------------------------------------------------------
+export OMPI_MCA_mca_base_component_path="$HOME/miniforge3/lib/openmpi"
+# PMIx 会读同一个变量名并尝试按 pmix_mca_ 前缀解析，产生大量
+# "bad prefix - expected: pmix_mca_" 噪声。给 PMIx 单独指向它自己的目录。
+export PMIX_MCA_mca_base_component_path="$HOME/miniforge3/lib/pmix"
