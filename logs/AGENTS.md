@@ -1636,3 +1636,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## ac9r-absorb-fixes - final - 2026-12-04 03:08:05 +0800
+- 主任务: 吸收 ac9r 经验并修复 zsh/curl 环境问题
+- 日志文件: logs/v2026120403.txt
+- 文件大小: 4826 bytes
+- 触发原因: 任务完成
+- 关键内容: 新增 ac9r AGENTS.md 与索引，修复旧 zsh 数组崩溃、DTK 递归与 curl ABI 混搭，dev72/dev73 已推送
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+
