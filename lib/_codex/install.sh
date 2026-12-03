@@ -17,6 +17,20 @@ if ! command -v curl >/dev/null 2>&1; then
     exit 1
 fi
 
+# 系统 curl 前端与 conda 的 libcurl 版本不一致时会返回 CURLE_UNSUPPORTED_PROTOCOL(4)，
+# 典型是 `LD_LIBRARY_PATH` 里 conda 的 libcurl 遮蔽了系统库。提前给出可操作的修复提示，
+# 避免只看到 "curl: (4) A requested feature ... was not found"。
+curl_probe_status=0
+curl -fsS --max-time 10 -o /dev/null https://api.github.com/ 2>/dev/null || curl_probe_status=$?
+if [ "$curl_probe_status" -eq 4 ]; then
+    echo "Error: curl 返回状态 4，通常是 LD_LIBRARY_PATH 中的 conda libcurl" >&2
+    echo "       遮蔽了系统 libcurl，导致前端与库版本不匹配。" >&2
+    echo "       可用以下任一方式重试：" >&2
+    echo "         env -u LD_LIBRARY_PATH bash $0 $*" >&2
+    echo "         mamba install curl   # 安装与 conda libcurl 匹配的 curl" >&2
+    exit 1
+fi
+
 # --- 平台检测 ---
 case "$(uname -s)" in
     Darwin) os="apple-darwin" ;;

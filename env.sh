@@ -244,9 +244,18 @@ _zda_sync_env() {
     local _p=${CONDA_PREFIX:-}
     [ -n "${_p}" ] && [ -d "${_p}" ] || return 1
     if [ -n "${ZSH_VERSION:-}" ]; then setopt localoptions nonomatch; fi
-    local -a _arch_dirs=("${_p}"/targets/*)
-    local -a _site_dirs=("${_p}"/lib/python*/site-packages)
-    local _arch_includes=() _arch_libs=() _sp _arch_root=''
+    # zsh 5.0.2 及更早版本在 `local -a x=(glob)` 声明+赋值写法下会把匹配结果
+    # 交给排序限定符解析器，报 "unknown sort specifier"；拆成声明与赋值两步，
+    # 并先判断父目录存在，避免 nonomatch 关闭时对空 glob 报 no matches。
+    local -a _arch_dirs _site_dirs
+    _arch_dirs=()
+    if [ -d "${_p}/targets" ]; then _arch_dirs=("${_p}"/targets/*); fi
+    _site_dirs=("${_p}"/lib/python*/site-packages)
+    local -a _arch_includes _arch_libs
+    _arch_includes=()
+    _arch_libs=()
+    local _sp=''
+    local _arch_root=''
 
     # targets/<arch> 只保留目录本身，供 include/lib/stubs 复用；
     # 首个架构根单独存成标量，避免 zsh 数组从 1 开始导致 [0] 取空

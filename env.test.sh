@@ -263,7 +263,7 @@ _check_screen_helpers() {
     _assert_contains "$output" 'scw'
     _assert_contains "$output" 'screen -wipe'
 
-    output=$(PATH="${fake_screen%/*}:$PATH" "$shell_path" "${alias_flags[@]}" -c '
+    output=$(PATH="${fake_screen%/*}:$PATH" "$shell_path" ${alias_flags[@]+"${alias_flags[@]}"} -c '
         source "$1" >/dev/null 2>&1
         eval scw
     ' configure-env-test "$env_file")
@@ -525,6 +525,22 @@ _check_zda_alias() {
     ' configure-env-test "$env_file" 2>&1)
     _assert_contains "$output" 'zda: 已处于'
 
+    # base 缺少 targets/ 时必须优雅跳过，不能在 `local -a x=(glob)` 处崩溃
+    # （zsh 5.0.2 及更早版本会报 unknown sort specifier）
+    local no_targets_home="$test_root/home-no-targets"
+    local no_targets_root="$no_targets_home/miniforge3"
+    _create_fake_conda "$no_targets_root"
+    rm -rf "$no_targets_root/targets"
+    output=$(HOME="$no_targets_home" "$shell_path" -c '
+        source "$1" >/dev/null 2>&1
+        _zda_activate_base >/dev/null 2>&1
+        printf "prefix=%s\n" "${CONDA_PREFIX-<unset>}"
+    ' configure-env-test "$env_file" 2>&1)
+    _assert_contains "$output" "prefix=$no_targets_root"
+    if [[ "$output" == *"sort specifier"* ]] || [[ "$output" == *unbound* ]]; then
+        _fail "$shell_path 在 base 缺少 targets/ 时崩溃：$output"
+    fi
+
     # conda activate 失败时返回 1 且不中断调用方
     output=$(HOME="$fake_home" FAKE_CONDA_ACTIVATE=fail "$shell_path" -c '
         unset CONDA_PREFIX CONDA_DEFAULT_ENV
@@ -669,6 +685,7 @@ main() {
     local python_failure=$test_root/failing-python
     local false_path
     local shell_paths=()
+    local legacy_zsh_paths=()
     local -a fallback_bins=()
     local -a fallback_labels=()
     local shell_path
@@ -716,6 +733,21 @@ main() {
 
     command -v bash >/dev/null 2>&1 && shell_paths+=("$(command -v bash)")
     command -v zsh >/dev/null 2>&1 && shell_paths+=("$(command -v zsh)")
+    # 额外覆盖系统自带的旧 zsh（如 5.0.2）：它对 `local -a x=(glob)` 的解析与新版本不同。
+    # 只用于 zda 用例；旧版 zsh 在数组下标等行为上与新版差异较大，其余用例仍以主 zsh 为准。
+    local candidate resolved seen_shells=' '
+    for candidate in /usr/bin/zsh /bin/zsh; do
+        [ -x "$candidate" ] || continue
+        resolved=$(readlink -f "$candidate" 2>/dev/null) || resolved=$candidate
+        case "$seen_shells" in
+        *" $resolved "*) continue ;;
+        esac
+        case " ${shell_paths[*]} " in
+        *" $resolved "*) continue ;;
+        esac
+        seen_shells="$seen_shells$resolved "
+        legacy_zsh_paths+=("$candidate")
+    done
     ((${#shell_paths[@]} > 0)) || _fail '需要 bash 或 zsh'
 
     _create_large_files_repo "$large_files_repo"
@@ -733,6 +765,12 @@ main() {
     _create_fake_conda "$test_root/home/miniforge3"
     mkdir -p "$test_root/zda-empty-home"
     local zda_home=$test_root/home
+
+    # 旧版 zsh 只跑 zda 用例（`local -a x=(glob)` 兼容性）
+    for shell_path in ${legacy_zsh_paths[@]+"${legacy_zsh_paths[@]}"}; do
+        _check_zda_alias "$shell_path" "$zda_home"
+        printf '通过：%s 的 zda base 激活、幂等、失败与缺失指南（旧版 zsh 兼容）\n' "$shell_path"
+    done
 
     for shell_path in "${shell_paths[@]}"; do
         _check_env_loading_guard "$shell_path" "$clean_bin" "$conflict_bin"

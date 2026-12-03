@@ -109,6 +109,32 @@ PyQUDA 的 DCU 后端走 torch（`backend='torch', backend_target='hip'`），�
 因此该机的实际启动链是：`zsh` → `_zshrc` → `~/configure/env.sh` → `~/env.sh`（即本目录 `env.sh`）。
 bash 交互会话没有这条链，是 `_bashrc` 保持最简版的直接后果。
 
+## 已知环境陷阱
+
+### conda libcurl 遮蔽系统 libcurl（curl 退出码 4）
+
+`zda` 把 `$HOME/miniforge3/lib` 前置到 `LD_LIBRARY_PATH`，其中 `libcurl.so.4` 是 conda 的
+8.23.0，而 `/usr/bin/curl` 前端是系统自带的 7.29.0。老前端按旧 ABI 调用新库，所有请求都返回
+`curl: (4) A requested feature, protocol or option was not found built-in in this libcurl`，
+连最基本的 https 请求也一样：
+
+```bash
+ldd /usr/bin/curl | grep libcurl     # 指向 $HOME/miniforge3/lib/libcurl.so.4
+env -u LD_LIBRARY_PATH /usr/bin/curl -fsS https://api.github.com/ -o /dev/null   # rc=0
+```
+
+判断依据：`curl --version` 显示前端版本与 `libcurl/` 版本不一致（如 7.29.0 + 8.23.0），且
+`Features` 里缺少 HTTP2。修复方式是单次去掉 `LD_LIBRARY_PATH`、用 `mamba install curl` 安装
+匹配的 curl，或在纯下载场景下改用 `wget`/`python3`。`lib/_codex/install.sh` 已对该错误码做
+前置检测并打印修复提示。
+
+### 旧版 zsh 的 `local -a x=(glob)`
+
+系统 `/usr/bin/zsh` 是 5.0.2，`local -a _dirs=("${p}"/targets/*)` 这种声明+赋值写法会被
+zsh 的排序限定符解析器误读，报 `unknown sort specifier`（叠加 `setopt localoptions` 时），
+或报 `number expected`。根目录 `env.sh` 的 `_zda_sync_env` 已拆成「先 `local -a` 声明、
+再赋值」并加 `[ -d ]` 保护；`env.test.sh` 会额外用 `/usr/bin/zsh` 跑 zda 用例防止回归。
+
 ## 验证
 
 ```bash
