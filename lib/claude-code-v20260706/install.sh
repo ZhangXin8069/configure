@@ -40,6 +40,21 @@ EOF
 
 die() { printf '错误: %s\n' "$1" >&2; exit 1; }
 
+# conda 的 libcurl 会经 LD_LIBRARY_PATH 遮蔽系统库，curl 返回 4。共用预检逻辑。
+curl_preflight() {
+    local script="$SCRIPT_DIR/../_package/curl-preflight.sh" status=0
+    if [ -f "$script" ]; then
+        bash "$script" || exit 1
+        return 0
+    fi
+    curl -fsS --max-time 10 -o /dev/null "${CURL_PREFLIGHT_URL:-https://api.github.com/}" 2>/dev/null \
+        || status=$?
+    if [ "$status" -eq 4 ]; then
+        die "curl 状态 4：LD_LIBRARY_PATH 中的 conda libcurl 遮蔽了系统库。
+       重试: env -u LD_LIBRARY_PATH bash $0 $*   或   mamba install curl"
+    fi
+}
+
 cleanup() {
     if [ -n "${TMP_DIR:-}" ]; then
         rm -rf "$TMP_DIR"
@@ -123,6 +138,7 @@ detect_platform() {
 fetch_latest_version() {
     local ver
     command -v curl >/dev/null 2>&1 || die "需要 curl 联网获取最新版本（离线安装请指定 VERSION）"
+    curl_preflight
     ver="$(curl -fsSL --connect-timeout 15 --max-time 30 --retry 2 --retry-delay 3 "$GCS_BUCKET/latest")" \
         || die "获取最新版本失败（需联网；离线请先运行 download_all.sh --claude-code 再指定 VERSION）"
     ver="${ver//[[:space:]]/}"
@@ -154,6 +170,7 @@ sha256_of() {
 install_download() {
     local ver="$1" platform expected actual url
     command -v curl >/dev/null 2>&1 || die "需要 curl 下载（离线安装请先运行 download_all.sh --claude-code）"
+    curl_preflight
     platform="$(detect_platform)"
     TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/claude-install.XXXXXX")"
 

@@ -17,6 +17,14 @@ if ! command -v curl >/dev/null 2>&1; then
     exit 1
 fi
 
+# conda 的 libcurl 会通过 LD_LIBRARY_PATH 遮蔽系统库，使 curl 返回状态 4。
+# 共享预检脚本给出原因与修复命令，避免只看到难懂的 curl 错误。
+_preflight="$(cd "$(dirname "${BASH_SOURCE[0]}")/../_package" 2>/dev/null && pwd)/curl-preflight.sh"
+if [ -f "$_preflight" ]; then
+    bash "$_preflight" || exit 1
+fi
+unset _preflight
+
 # --- 平台检测 ---
 case "$(uname -s)" in
     Darwin) os="darwin" ;;

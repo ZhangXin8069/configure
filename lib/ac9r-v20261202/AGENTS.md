@@ -111,6 +111,21 @@ bash 交互会话没有这条链，是 `_bashrc` 保持最简版的直接后果�
 
 ## 已知环境陷阱
 
+### DTK 的 `cuda/env.sh` 在 zsh 下无限递归
+
+`<DTKROOT>/cuda/env.sh` 是上游 160 字节的包装脚本，用 `BASH_SOURCE` 计算自身位置后
+`source $CUDAROOT/cuda/env.sh`。zsh 里 `BASH_SOURCE` 为空，它把 `CUDAROOT` 算成当前目录，
+于是不断 source 回自己，报：
+
+```text
+/public/software/compiler/dtk-25.04.2/cuda/env.sh:4: job table full or recursion limit exceeded
+```
+
+因此本目录 `env.sh` **不执行上游脚本**，直接按 `cuda/cuda-12/env.sh` 的语义内联设置
+`CUDA_PATH`/`CUDA_HOME`/`CUDA_BIN_PATH`/`PATH`/`LD_LIBRARY_PATH`/`LIBRARY_PATH`/
+`C_INCLUDE_PATH`/`CPLUS_INCLUDE_PATH`，并对每项做存在性判断与前缀去重（可重复 source）。
+bash 与 zsh 结果一致，`nvcc` 正确解析到 `<DTKROOT>/cuda/cuda/bin/nvcc`。
+
 ### conda libcurl 遮蔽系统 libcurl（curl 退出码 4）
 
 `zda` 把 `$HOME/miniforge3/lib` 前置到 `LD_LIBRARY_PATH`，其中 `libcurl.so.4` 是 conda 的
@@ -125,8 +140,10 @@ env -u LD_LIBRARY_PATH /usr/bin/curl -fsS https://api.github.com/ -o /dev/null  
 
 判断依据：`curl --version` 显示前端版本与 `libcurl/` 版本不一致（如 7.29.0 + 8.23.0），且
 `Features` 里缺少 HTTP2。修复方式是单次去掉 `LD_LIBRARY_PATH`、用 `mamba install curl` 安装
-匹配的 curl，或在纯下载场景下改用 `wget`/`python3`。`lib/_codex/install.sh` 已对该错误码做
-前置检测并打印修复提示。
+匹配的 curl，或在纯下载场景下改用 `wget`/`python3`。
+
+`lib/_codex`、`lib/_open-code`、`lib/_claude-code`、`lib/claude-code-v20260706` 四个安装脚本
+统一调用 `lib/_package/curl-preflight.sh`，命中状态 4 时直接打印原因与修复命令。
 
 ### 旧版 zsh 的 `local -a x=(glob)`
 

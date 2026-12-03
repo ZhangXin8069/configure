@@ -26,19 +26,48 @@ case "$DTKROOT" in
     *"dtk-$DTK_VERSION") ;;
     *) echo "env.sh: DTKROOT=$DTKROOT 与期望 $DTK_VERSION 不符" >&2 ;;
 esac
-# DTK 的 CUDA 兼容层（nvcc/dcc + CUDA 12.6 头与库）。
-# 官方入口是 <DTKROOT>/cuda/env.sh —— 它负责设置 CUDA_PATH/CUDA_HOME/
-# CUDA_BIN_PATH/PATH/LD_LIBRARY_PATH/LIBRARY_PATH/C_INCLUDE_PATH/
-# CPLUS_INCLUDE_PATH 与 CUDAARCHS，比手工拼这些变量可靠。
-# 注意 <DTKROOT>/cuda 是软链到 cuda-12，真正的 env.sh 在那两个层级之下。
-if [ -f "$DTKROOT/cuda/env.sh" ]; then
-    pushd "$DTKROOT/cuda" >/dev/null 2>&1
-    source ./env.sh
-    popd >/dev/null 2>&1
+# DTK 的 CUDA 兼容层（nvcc/dcc + CUDA 12 头与库）。
+# 上游 <DTKROOT>/cuda/env.sh 依赖 BASH_SOURCE 计算自身路径；zsh 里 BASH_SOURCE 为空，
+# 它会把自己算成当前目录并 `source` 回自身，形成无限递归
+# （报 job table full or recursion limit exceeded）。因此这里不执行上游脚本，
+# 直接按 cuda-12/env.sh 的语义内联赋值，两种 shell 行为一致。
+_CUDA_COMPAT=$DTKROOT/cuda/cuda
+if [ -d "$_CUDA_COMPAT" ]; then
+    export CUDA_PATH=$_CUDA_COMPAT
+    export CUDA_HOME=$_CUDA_COMPAT
+    export CUDA_BIN_PATH=$_CUDA_COMPAT/bin
+    case ":${PATH:-}:" in
+        *":$CUDA_BIN_PATH:"*) ;;
+        *) export PATH=$CUDA_BIN_PATH${PATH:+:$PATH} ;;
+    esac
+    for _cuda_lib in "$_CUDA_COMPAT/lib64" "$_CUDA_COMPAT/extras/CUPTI/lib64"; do
+        [ -d "$_cuda_lib" ] || continue
+        case ":${LD_LIBRARY_PATH:-}:" in
+            *":$_cuda_lib:"*) ;;
+            *) export LD_LIBRARY_PATH=$_cuda_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ;;
+        esac
+        case ":${LIBRARY_PATH:-}:" in
+            *":$_cuda_lib:"*) ;;
+            *) export LIBRARY_PATH=$_cuda_lib${LIBRARY_PATH:+:$LIBRARY_PATH} ;;
+        esac
+    done
+    for _cuda_inc in "$_CUDA_COMPAT/include" "$_CUDA_COMPAT/extras/CUPTI/include"; do
+        [ -d "$_cuda_inc" ] || continue
+        case ":${C_INCLUDE_PATH:-}:" in
+            *":$_cuda_inc:"*) ;;
+            *) export C_INCLUDE_PATH=$_cuda_inc${C_INCLUDE_PATH:+:$C_INCLUDE_PATH} ;;
+        esac
+        case ":${CPLUS_INCLUDE_PATH:-}:" in
+            *":$_cuda_inc:"*) ;;
+            *) export CPLUS_INCLUDE_PATH=$_cuda_inc${CPLUS_INCLUDE_PATH:+:$CPLUS_INCLUDE_PATH} ;;
+        esac
+    done
+    unset _cuda_lib _cuda_inc
 else
-    echo "env.sh: 未找到 $DTKROOT/cuda/env.sh，CUDA 兼容层可能不可用" >&2
+    echo "env.sh: 未找到 $DTKROOT/cuda/cuda，CUDA 兼容层可能不可用" >&2
 fi
-# 兜底：官方 env.sh 缺失时仍给出可用路径（保持旧行为）。
+unset _CUDA_COMPAT
+# 兜底：兼容层缺失时仍给出可用路径（保持旧行为）。
 export CUDAROOT=${CUDA_PATH:-$DTKROOT/cuda}
 export CUDA_PATH=${CUDA_PATH:-$CUDAROOT}
 export CUDA_HOME=${CUDA_HOME:-$CUDAROOT}
@@ -47,9 +76,19 @@ case ":$PATH:" in
     *":$CUDA_BIN_PATH:"*) ;;
     *) export PATH=$CUDA_BIN_PATH:$PATH ;;
 esac
-export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}:$CUDA_PATH/lib64
-export C_INCLUDE_PATH=$CUDA_PATH/include${C_INCLUDE_PATH:+:${C_INCLUDE_PATH}}
-export CPLUS_INCLUDE_PATH=$CUDA_PATH/include${CPLUS_INCLUDE_PATH:+:${CPLUS_INCLUDE_PATH}}
+# 重复 source 时必须幂等：只在缺失时追加，避免路径无限累积。
+case ":${LD_LIBRARY_PATH:-}:" in
+    *":$CUDA_PATH/lib64:"*) ;;
+    *) export LD_LIBRARY_PATH=$CUDA_PATH/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ;;
+esac
+case ":${C_INCLUDE_PATH:-}:" in
+    *":$CUDA_PATH/include:"*) ;;
+    *) export C_INCLUDE_PATH=$CUDA_PATH/include${C_INCLUDE_PATH:+:$C_INCLUDE_PATH} ;;
+esac
+case ":${CPLUS_INCLUDE_PATH:-}:" in
+    *":$CUDA_PATH/include:"*) ;;
+    *) export CPLUS_INCLUDE_PATH=$CUDA_PATH/include${CPLUS_INCLUDE_PATH:+:$CPLUS_INCLUDE_PATH} ;;
+esac
 # DTK Z100SM 是 gfx906；官方 env.sh 设 CUDAARCHS=75，这里由调用方按需覆盖。
 export CUDAARCHS=${CUDAARCHS:-75}
 
@@ -65,7 +104,11 @@ export CUDAARCHS=${CUDAARCHS:-75}
 # ------------------------------------------------------------
 export OPENSSL11_PREFIX="${OPENSSL11_PREFIX:-$HOME/quda-build/openssl11}"
 if [ -f "$OPENSSL11_PREFIX/lib/libssl.so.1.1" ]; then
-    export LD_LIBRARY_PATH="$OPENSSL11_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+    # 幂等前置：重复 source 不应让该前缀在 LD_LIBRARY_PATH 中累积。
+    case ":${LD_LIBRARY_PATH:-}:" in
+        *":$OPENSSL11_PREFIX/lib:"*) ;;
+        *) export LD_LIBRARY_PATH="$OPENSSL11_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
 else
     echo "env.sh: 缺少 $OPENSSL11_PREFIX/lib/libssl.so.1.1（DTK torch 将无法导入）" >&2
     echo "env.sh: 修复: mamba create -y -p $OPENSSL11_PREFIX \"openssl=1.1\"" >&2
