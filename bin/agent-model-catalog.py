@@ -507,10 +507,47 @@ def match_score(query, candidate):
     return 0.0
 
 
-def model_match(entries, query, assert_match):
+def provider_model_aliases(provider):
+    """显式模型别名：alias -> 真实模型 ID。
+
+    别名优先于模糊匹配。模糊匹配会把 "deepseek-flash" 猜成 "deepseek-v4-flash"，
+    而用户想要的通常是 "deepseek-v4.1-flash"；显式表消除这种歧义，也避免把
+    供应商不接受的名字直接发出去（如 OpenCode Go 的 ModelNotInGo）。
+    """
+    aliases = provider.get("model_aliases")
+    if not isinstance(aliases, dict):
+        return {}
+    result = {}
+    for alias, target in aliases.items():
+        alias = str(alias or "").strip()
+        target = str(target or "").strip()
+        # 自映射没有意义，且会把真实模型名也报成"别名"，直接丢弃。
+        if alias and target and alias.lower() != target.lower():
+            result[alias] = target
+    return result
+
+
+def apply_model_alias(query, aliases):
+    """返回 (真实模型名, 命中的别名)。别名大小写与 [1m] 之类的上下文后缀都不影响命中。"""
+    if not aliases:
+        return query, ""
+    base, suffix = strip_context_suffix(str(query or "").strip())
+    for alias, target in aliases.items():
+        if base.lower() == alias.lower():
+            return target + suffix, alias
+    return query, ""
+
+
+def model_match(entries, query, assert_match, aliases=None):
     query = str(query or "").strip()
     if not query:
         raise ValueError("模型名为空")
+    aliased, matched_alias = apply_model_alias(query, aliases)
+    if matched_alias:
+        # 别名是显式意图：目标在目录中则算精确命中；不在目录中仍放行，
+        # 由 resolve_selection 追加警告，避免把供应商不认的名字静默发出去。
+        target_base, _ = strip_context_suffix(aliased)
+        return aliased, ("exact" if target_base in entries else "unknown")
     base, suffix = strip_context_suffix(query)
     if any(char in base for char in "*?[]"):
         matches = [
@@ -521,11 +558,11 @@ def model_match(entries, query, assert_match):
     else:
         matches = []
         for model_id, entry in entries.items():
-            aliases = [model_id]
+            candidates = [model_id]
             display = entry.get("display_name") or entry.get("name")
             if display:
-                aliases.append(str(display))
-            if any(match_score(base, alias) > 0 for alias in aliases):
+                candidates.append(str(display))
+            if any(match_score(base, alias) > 0 for alias in candidates):
                 matches.append(model_id)
     if not matches:
         if assert_match:
@@ -535,11 +572,11 @@ def model_match(entries, query, assert_match):
     ranked = []
     for model_id in matches:
         entry = entries.get(model_id) or {}
-        aliases = [model_id]
+        candidates = [model_id]
         display = entry.get("display_name") or entry.get("name")
         if display:
-            aliases.append(str(display))
-        score = max(match_score(base, alias) for alias in aliases)
+            candidates.append(str(display))
+        score = max(match_score(base, alias) for alias in candidates)
         ranked.append((score, model_id))
     ranked.sort(key=lambda item: (-item[0], len(item[1]), item[1]))
     best_score = ranked[0][0]
@@ -654,12 +691,28 @@ def resolve_selection(config, provider_name, agent, model_query, strength_query,
 
     model_base, context_suffix = strip_context_suffix(str(model_query or "").strip())
     model_base, prefix = strip_provider_prefix(model_base, provider_name, provider)
-    resolved_base, model_mode = model_match(entries, model_base + context_suffix, assert_model_match)
-    resolved_base, matched_suffix = strip_context_suffix(resolved_base)
-    context_suffix = matched_suffix or context_suffix
-    model_id = final_model_id(agent, provider_name, provider, resolved_base + context_suffix)
-    if prefix and agent == "opencode" and "/" not in model_id:
-        model_id = "%s/%s" % (prefix, model_id)
+    aliases = provider_model_aliases(provider)
+    aliased_query, matched_alias = apply_model_alias(model_base, aliases)
+    if matched_alias:
+        # 别名目标就是模型名（可能自带 deepseek/ 这类模型厂商前缀）。仍然交给
+        # final_model_id 生成各 agent 的最终形态；它只在缺少 provider 前缀时补一次，
+        # 已带 deepseek/ 的目标不会被重复加前缀。
+        aliased_base, _alias_suffix = strip_context_suffix(aliased_query)
+        resolved_base, model_mode = model_match(entries, aliased_base, assert_model_match)
+        model_target = resolved_base + context_suffix
+        if "/" in model_target:
+            model_id = model_target
+        else:
+            model_id = final_model_id(agent, provider_name, provider, model_target)
+    else:
+        resolved_base, model_mode = model_match(
+            entries, model_base + context_suffix, assert_model_match, aliases
+        )
+        resolved_base, matched_suffix = strip_context_suffix(resolved_base)
+        context_suffix = matched_suffix or context_suffix
+        model_id = final_model_id(agent, provider_name, provider, resolved_base + context_suffix)
+        if prefix and agent == "opencode" and "/" not in model_id:
+            model_id = "%s/%s" % (prefix, model_id)
 
     entry = entries.get(resolved_base) or {}
     if model_mode == "unknown":
@@ -675,6 +728,13 @@ def resolve_selection(config, provider_name, agent, model_query, strength_query,
     )
     if model_mode == "fuzzy":
         warnings.append("模型 '%s' 未精确匹配，已使用 '%s'" % (model_query, model_id))
+    if matched_alias and model_mode == "unknown":
+        warnings.append(
+            "别名 '%s' -> '%s' 已生效，但目标不在 %s 的模型目录中，请确认供应商支持"
+            % (matched_alias, resolved_base, provider_name)
+        )
+    elif matched_alias:
+        warnings.append("模型别名 '%s' -> '%s'" % (matched_alias, resolved_base))
     if strength_mode == "clamped":
         warnings.append(
             "模型 '%s' 不支持强度 '%s'，已顺延为 '%s'"

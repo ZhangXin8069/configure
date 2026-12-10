@@ -49,6 +49,13 @@
         "deepseek-v4-flash": { "context_window": 1000000 },
         "deepseek-v4-flash-vision-exp": { "context_window": 1000000 },
         "deepseek-flash": { "context_window": 1000000 }
+      },
+      "model_aliases": {
+        "deepseek-v4.1": "deepseek-v4.1-flash",
+        "ds-flash": "deepseek-v4.1-flash",
+        "ds-v4.1-flash": "deepseek-v4.1-flash",
+        "deepseek-v4": "deepseek-v4-flash",
+        "deepseek-vision": "deepseek-v4-flash-vision-exp"
       }
     },
     "opencode-go": {
@@ -71,6 +78,23 @@
         "bridge_models": [ "deepseek-*" ],
         "bridge_protocol": "chat_completions",
         "bridge_auth": "bearer"
+      },
+      "model_aliases": {
+        "deepseek-flash": "deepseek-v4.1-flash",
+        "deepseek-v4.1": "deepseek-v4.1-flash",
+        "ds-flash": "deepseek-v4.1-flash",
+        "ds-v4.1-flash": "deepseek-v4.1-flash",
+        "deepseek-v4": "deepseek-v4-flash",
+        "deepseek-vision": "deepseek-v4-flash-vision-exp",
+        "glm-flash": "glm-5.3-flash",
+        "glm": "glm-5.3",
+        "kimi": "kimi-k3",
+        "kimi-code": "kimi-k2.7-code",
+        "qwen-max": "qwen3.8-max",
+        "qwen-flash": "qwen3.8-flash",
+        "minimax": "minimax-m3",
+        "mimo": "mimo-v2.5",
+        "mimo-pro": "mimo-v2.5-pro"
       },
       "models": {
         "grok-4.6": { "endpoint": "responses", "npm": "@ai-sdk/openai" },
@@ -137,6 +161,12 @@
           "context_window": 1000000,
           "supported_strengths": [ "low", "medium", "high", "max" ]
         }
+      },
+      "model_aliases": {
+        "deepseek-flash": "deepseek/deepseek-v4.1-flash",
+        "deepseek-pro": "deepseek/deepseek-v4-pro",
+        "ds-flash": "deepseek/deepseek-v4.1-flash",
+        "ds-pro": "deepseek/deepseek-v4-pro"
       }
     },
     "opendesign-go": {

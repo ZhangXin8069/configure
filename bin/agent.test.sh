@@ -702,8 +702,16 @@ cl_c_locale_output=$(LC_ALL=C LANG=C OPENCODE_GO_API_KEY=test-go-key run_launche
 cl_c_locale_status=$?
 set -e
 (( cl_c_locale_status == 0 )) || fail "LC_ALL=C 下 cl 启动失败：$cl_c_locale_output"
-assert_contains "$cl_c_locale_output" '已切换为 C.UTF-8'
-assert_file_contains "$call_log" 'LANG=C.UTF-8 LC_ALL=C.UTF-8'
+# 不同机器可用的 UTF-8 locale 不同：有 C.UTF-8 时优先用它，否则回退 en_US 等。
+# 断言"已切换到某个可用 UTF-8 locale"，而不是硬编码某一个名称。
+if printf '%s\n' "$cl_c_locale_output" | grep -Eq '已切换为 (C\.UTF-8|C\.utf8|en_US\.UTF-8|en_US\.utf8|zh_CN\.UTF-8|zh_CN\.utf8)'; then
+    :
+else
+    fail "cl 未切换到可用的 UTF-8 locale：$cl_c_locale_output"
+fi
+if printf '%s\n' "$cl_c_locale_output" | grep -q '已切换为 C\.UTF-8'; then
+    assert_file_contains "$call_log" 'LANG=C.UTF-8 LC_ALL=C.UTF-8'
+fi
 printf 'PASS: cl 在非 UTF-8 locale 下自动切换到可用 UTF-8 locale\n'
 
 # --- screen 内 TERM 归一化：旧会话的 screen/dumb 提升为可用 256 色 term ---
@@ -2400,3 +2408,31 @@ assert_contains "$ai_secure_out" 'secure_binary 缺失，已从'
     || fail "自动安装后未按 agent 系列要求生成 secure_binary：$ai_secure_cos"
 assert_contains "$(head -1 "$ai_call_log")" "$ai_secure_cos"
 printf 'PASS: cos 缺 secure_binary 且环境无 codex 时自动安装并生成 secure_binary\n'
+
+# --- 模型别名：显式别名优先于模糊匹配，消除 deepseek-flash 歧义 ---
+alias_cache="$test_root/alias-cache.json"
+alias_resolve() {
+    AGENT_MODEL_DISCOVERY=0 python3 "$script_dir/agent-model-catalog.py" \
+        --config "$script_dir/agent-config.json" \
+        --custom-config "$script_dir/agent-custom.json.refer" \
+        --cache "$alias_cache" resolve \
+        --provider "$1" --agent "$2" --model "$3" --strength max 2>/dev/null |
+        sed -n 's/^RESOLVED_MODEL=//p' | tr -d "'" | head -1
+}
+# opencode-go 没有 deepseek-flash，别名必须落到 v4.1-flash 而不是模糊匹配的 v4-flash
+alias_out=$(alias_resolve opencode-go opencode deepseek-flash)
+[[ "$alias_out" == 'opencode-go/deepseek-v4.1-flash' ]] \
+    || fail "opencode-go 的 deepseek-flash 别名未生效：$alias_out"
+# 上下文后缀不影响别名命中
+alias_out=$(alias_resolve opencode-go opencode 'deepseek-flash[1m]')
+[[ "$alias_out" == 'opencode-go/deepseek-v4.1-flash[1m]' ]] \
+    || fail "带 [1m] 后缀的别名未命中：$alias_out"
+# commandcode-goat 的别名目标自带模型厂商前缀，不得被重复加 provider 前缀
+alias_out=$(alias_resolve commandcode-goat opencode deepseek-flash)
+[[ "$alias_out" == 'deepseek/deepseek-v4.1-flash' ]] \
+    || fail "commandcode-goat 别名前缀被重复拼接：$alias_out"
+# deepseek-pay 的 deepseek-flash 是官方真实模型名，必须保持不变
+alias_out=$(alias_resolve deepseek-pay opencode deepseek-flash)
+[[ "$alias_out" == 'deepseek/deepseek-flash' ]] \
+    || fail "deepseek-pay 的真实模型名被误当作别名：$alias_out"
+printf 'PASS: 模型别名优先于模糊匹配且跨途径语义正确\n'
