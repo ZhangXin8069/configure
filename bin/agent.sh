@@ -1899,6 +1899,17 @@ run_claude() {
         _cl_var="_CFG_AGENTS_CLAUDE_ENV_${_cl_env_key}"
         _cl_env_value="${!_cl_var:-}"
         if [[ -n "${_cl_env_value}" ]]; then
+            # 模型类 env 值同样要走模型解析：配置里可能写简写（如 deepseek-flash），
+            # 直接原样下发会让供应商报 ModelNotInGo。只解析模型名，强度类变量不动。
+            case "${_cl_env_key}" in
+                ANTHROPIC_MODEL|ANTHROPIC_DEFAULT_OPUS_MODEL|\
+                ANTHROPIC_DEFAULT_SONNET_MODEL|ANTHROPIC_DEFAULT_HAIKU_MODEL|\
+                CLAUDE_CODE_SUBAGENT_MODEL)
+                    _agent_model_resolve_catalog claude "${_cl_provider}" \
+                        "${_cl_env_value}" "${CLAUDE_STRENGTH}" 0
+                    _cl_env_value="${AGENT_MODEL_RESOLVED_MODEL}"
+                    ;;
+            esac
             printf -v "${_cl_env_key}" '%s' "${_cl_env_value}"
             export "${_cl_env_key}"
         else
