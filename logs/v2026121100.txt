@@ -1,0 +1,71 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-11 00:37:01 +0800
+批次: claude-env-model-aliases
+主任务: 修复 cl env 模型名绕过别名解析
+触发原因: 任务完成
+摘要: env 注入的模型类变量接入别名解析，108 项测试通过，cf5712c/85ec982 已推送
+Git 根目录: /work/home/ac9rhm6bgh/configure
+
+## 关键日志
+### S1 — 定位 cl cgo 仍报 ModelNotInGo
+- 目标: 找出静态别名已生效但 cl 运行时仍下发 deepseek-flash 的原因。
+- 命令/操作: 检索 agents.claude.env 配置；跟踪 agent.sh 的 env 注入循环。
+- 关键输出: agent-custom.json.refer 的 ANTHROPIC_DEFAULT_HAIKU_MODEL / CLAUDE_CODE_SUBAGENT_MODEL 为 deepseek-flash，被原样注入，绕过模型解析。
+- 退出码: 0
+- 证据与判断: agents.claude.env 走的是直接字符串注入分支，未经过 _agent_model_resolve_catalog。
+
+### S2 — 让 env 模型名也走别名解析
+- 目标: 模型类 env 变量归一化为当前途径的真实模型名。
+- 命令/操作: 在 env 注入循环中为 ANTHROPIC_MODEL/OPUS/SONNET/HAIKU/SUBAGENT 调用模型解析；实测 cl cgo 与 cl pay。
+- 关键输出: cgo -> ANTHROPIC_MODEL=deepseek-v4.1-flash[1m]/HAIKU=deepseek-v4.1-flash；pay -> deepseek-flash 全部一致。
+- 退出码: 0
+- 证据与判断: 真实名与简写并存时必须由途径决定，配置保持简写才能两条途径都正确。
+
+### S3 — 修正一次错误取舍
+- 目标: 避免 cl pay 子模型与主模型不一致。
+- 命令/操作: 首次提交把配置固定为 deepseek-v4.1-flash，实测 cl pay 出现主模型 deepseek-flash 与子模型 v4.1 不一致，遂恢复简写。
+- 关键输出: 恢复后 cgo 与 pay 两条途径的四个模型变量各自一致。
+- 退出码: 0
+- 证据与判断: 固定值只在单一途径下正确，简写加运行时解析才通用。
+
+## 验证与证据
+- 测试/检查: bash -n agent.sh/agent.test.sh；JSON 解析；完整 agent.test.sh；form-audit --strict；form-data-tracking-check；form-large-files-check；git diff --check。
+- 结果: 108 PASS / 0 FAIL；审计与边界检查全部通过。
+- 未验证项: 真实上游调用（会消耗额度）；本次以 fake claude 捕获实际注入变量。
+
+## 变更与产物
+- 文件: bin/agent.sh、bin/agent-custom.json.refer、bin/agent.test.sh。
+- 产物: 提交 cf5712c、85ec982 已推送 main。
+- 未改动范围: Windows 端 agent-runtime.ps1 仍未同步别名逻辑。
+
+## 风险、限制与下一步
+- 风险: 若用户本地存在 bin/agent-custom.json 覆盖文件且写死旧简写，仍会走运行时解析兜底，不会报错。
+- 阻塞: 无。
+- 下一步: Windows 端补充同等的 env 模型解析。
+
+## 用户输入指令
+'cl cgo'依旧会出现"Generation.ModelNotInGo ..."，请求id为"01a260bc-9f09-78db-974d-5c3ed4a35b5a"
+
+## Agent 全文报告
+--- report begin ---
+已修复 cl cgo 仍报 ModelNotInGo 的问题。
+
+改动内容:
+1. bin/agent.sh: env 注入循环对模型类变量（ANTHROPIC_MODEL、OPUS/SONNET/HAIKU、
+   CLAUDE_CODE_SUBAGENT_MODEL）调用模型解析，简写按当前途径归一化。
+2. bin/agent-custom.json.refer: 保持 deepseek-flash 简写，由运行时按途径解析。
+3. bin/agent.test.sh: 断言更新为解析后的实际注入值。
+
+推理依据:
+- 静态别名只覆盖主模型解析链；agents.claude.env 的模型名此前是直接字符串下发，
+  绕过了别名，导致 haiku/子 agent 请求仍带 deepseek-flash。
+- 配置固定为某个真实名会破坏其他途径，必须保留简写加运行时解析。
+
+验证结果:
+- 108 PASS / 0 FAIL；审计、数据边界、大文件、diff 检查全部通过。
+- 实测 cl cgo 四个模型变量均为 deepseek-v4.1-flash；cl pay 为 deepseek-flash。
+
+交付:
+- 提交 cf5712c、85ec982 已推送 main。
+--- report end ---

@@ -1654,3 +1654,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## claude-env-model-aliases - final - 2026-12-11 00:37:01 +0800
+- 主任务: 修复 cl env 模型名绕过别名解析
+- 日志文件: logs/v2026121100.txt
+- 文件大小: 3847 bytes
+- 触发原因: 任务完成
+- 关键内容: env 注入的模型类变量接入别名解析，108 项测试通过，cf5712c/85ec982 已推送
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+
