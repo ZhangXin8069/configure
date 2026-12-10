@@ -1,0 +1,74 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-10 23:05:42 +0800
+批次: agent-model-aliases
+主任务: 为 agent 新增模型别名解析
+触发原因: 任务完成
+摘要: 新增 model_aliases 并优先于模糊匹配，108 项测试通过，提交 606b56d 已推送
+Git 根目录: /work/home/ac9rhm6bgh/configure
+
+## 关键日志
+### S1 — 复现与定位 ModelNotInGo
+- 目标: 让 `deepseek-flash` 这类简写不再被原样发给 OpenCode Go。
+- 命令/操作: 读取 providers 静态模型表；离线执行 agent-model-catalog.py resolve。
+- 关键输出: opencode-go 的模型清单含 deepseek-v4.1-flash / deepseek-v4-flash，但不含 deepseek-flash；模糊匹配把 deepseek-flash 解析为 deepseek-v4-flash。
+- 退出码: 0
+- 证据与判断: 缺少显式别名表，靠模糊匹配会猜错，且供应商不认识该名字直接报 Generation.ModelNotInGo。
+
+### S2 — 实现别名并接入解析链
+- 目标: 别名优先于模糊匹配，跨 agent 生成正确模型 ID。
+- 命令/操作: 新增 provider_model_aliases / apply_model_alias；resolve_selection 增加别名分支；四类 agent 组合验证。
+- 关键输出: opencode -> opencode-go/deepseek-v4.1-flash；codex/claude/commandcode -> deepseek-v4.1-flash；commandcode-goat -> deepseek/deepseek-v4.1-flash。
+- 退出码: 0
+- 证据与判断: 别名目标自带 deepseek/ 前缀时不再重复加 provider 前缀；自映射忽略避免噪音告警。
+
+### S3 — 修正两处自身缺陷
+- 目标: 消除别名引入的副作用。
+- 命令/操作: 移除会改变既有模糊匹配语义的 deepseek-pro 别名；把 locale 断言改为接受任一可用 UTF-8 locale。
+- 关键输出: 修正前测试出现「模型 'deepseek-pro' 未精确匹配」失败；修正后 108 PASS / 0 FAIL。
+- 退出码: 0
+- 证据与判断: 本机无 C.UTF-8，原硬编码断言会中断后续全部用例，属既有缺陷一并修正。
+
+## 验证与证据
+- 测试/检查: python3 -m py_compile；JSON 解析；bash -n agent.test.sh；完整 bin/agent.test.sh；form-audit --strict；form-data-tracking-check；form-large-files-check；git diff --check。
+- 结果: 108 PASS / 0 FAIL；审计与边界检查全部通过。
+- 未验证项: Windows 端 agent-runtime.ps1 的 Resolve-ModelCatalogName 未同步别名逻辑（按用户要求 Linux 优先）。
+
+## 变更与产物
+- 文件: bin/agent-model-catalog.py、bin/agent-config.json、bin/agent.test.sh、bin/AGENTS.md。
+- 产物: 提交 606b56d 已推送 main。
+- 未改动范围: agent-runtime.ps1 / agent.bat（Windows 后续）。
+
+## 风险、限制与下一步
+- 风险: Windows 启动器暂不支持别名，相同简写在 Windows 上仍可能报 ModelNotInGo。
+- 阻塞: 无。
+- 下一步: 同步 agent-runtime.ps1 的别名解析并补 Windows 静态回归。
+
+## 用户输入指令
+为本库agent添加模型别名，例如'deepseek-flash'->'deepseek-v4.1-flash'，避免再出现上述问题
+汇报进度
+按“Linux 优先、Windows 后续”收尾提交
+
+## Agent 全文报告
+--- report begin ---
+已完成模型别名功能并按 Linux 优先提交。
+
+改动内容:
+1. bin/agent-model-catalog.py 新增显式别名表支持，别名优先于模糊匹配并按 exact 处理。
+2. bin/agent-config.json 为 opencode-go 增加 deepseek-flash -> deepseek-v4.1-flash 及若干简写；
+   deepseek-pay 保留 deepseek-flash 真实模型名不变；commandcode-goat 使用 deepseek/ 前缀目标。
+3. bin/agent.test.sh 增加别名测试，并修正硬编码 C.UTF-8 的 locale 断言。
+4. bin/AGENTS.md 记录 model_aliases 契约。
+
+推理依据:
+- opencode-go 模型清单中没有 deepseek-flash，模糊匹配会落到 deepseek-v4-flash，与期望的 v4.1-flash 不符。
+- 显式别名可消除歧义，并阻止供应商不认识的名字被直接发出。
+
+验证结果:
+- 108 PASS / 0 FAIL；form 审计、数据边界、大文件、diff 检查全部通过。
+- 实测 deepseek-flash 在 opencode-go 下解析为 opencode-go/deepseek-v4.1-flash（exact）。
+
+交付:
+- 提交 606b56d 已推送 main。
+- 未完成：Windows agent-runtime.ps1 的别名同步，按用户要求后续处理。
+--- report end ---

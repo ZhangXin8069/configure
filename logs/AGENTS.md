@@ -1645,3 +1645,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## agent-model-aliases - final - 2026-12-10 23:05:42 +0800
+- 主任务: 为 agent 新增模型别名解析
+- 日志文件: logs/v2026121023.txt
+- 文件大小: 4189 bytes
+- 触发原因: 任务完成
+- 关键内容: 新增 model_aliases 并优先于模糊匹配，108 项测试通过，提交 606b56d 已推送
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+
