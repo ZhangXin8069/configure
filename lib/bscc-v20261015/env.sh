@@ -1,4 +1,12 @@
 ## MODULE
+# `module` 是 Environment Modules 提供的 shell 函数，登录 bash 由 profile 定义并导出为
+# BASH_FUNC_module；zsh 不导入 bash 导出函数，非登录 shell 也可能缺失，导致下方命令报
+# command not found。该发行版（5.2.0）没有 init/zsh，init/sh 与 zsh 兼容（已实测）。
+if ! command -v module >/dev/null 2>&1; then
+    _modules_home=${MODULESHOME:-/home/bingxing2/apps/tools/modules}
+    [ -r "${_modules_home}/init/sh" ] && . "${_modules_home}/init/sh"
+    unset _modules_home
+fi
 module purge
 module load compilers/gcc/11.3.0 compilers/cuda/12.4 cudnn/8.9.5.29_cuda12.x nccl/2.26.5-1_cuda12.4 curl/8.7.1 openssl/3.3.0 git/2.45.1 git-lfs/3.5.1 mpi/openmpi4.1.5-gcc11.3.0-cuda12.4
 module list
@@ -79,8 +87,18 @@ export CUDA_INCLUDE_PATH=${CUDA_HOME}/include
 # pip install --no-binary=h5py h5py -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --verbose
 # pip install --only-binary=:all: cupy-cuda12x==14.2.0 -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --verbose
 
+## QUDA / PYQUDA
+# QUDA must be pinned before PyQCU/env.sh so its QUDA branch keeps this tree
+# instead of falling back to data/quda-sm70-install (absent here). The a100 tree
+# is the only one in this checkout with include/ + lib/libquda.so (QUDA 1.1.0).
+export QUDA_INSTALL=${QUDA_INSTALL:-${HOME}/PyQCU/data/quda-a100-install}
+export QUDA_PATH=${QUDA_INSTALL}
+
 ## PYQCU
 [ -r "${HOME}/PyQCU/env.sh" ] && source "${HOME}/PyQCU/env.sh"
 
-## PYQUDA
-export PYTHONPATH=${HOME}/lib/PyQuda-master:${PYTHONPATH}
+# PyQUDA 0.10.54 is installed into the active env from source against the tree
+# above (QUDA_PATH at build time bakes its lib dir into RPATH). Do NOT put
+# ~/lib/PyQuda-master on PYTHONPATH: that is the 0.3.2 checkout, and it shadows
+# the wheel while exposing neither pyquda.dirac nor LatticeInfo, which every
+# driver under pyqcu/testing/{pyquda,quda} imports.
