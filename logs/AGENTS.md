@@ -1663,3 +1663,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## zsh-module-init - final - 2026-12-12 22:38:56 +0800
+- 主任务: 修复 zsh 启动时 ~/env.sh 报 command not found: module
+- 日志文件: logs/v2026121222.txt
+- 文件大小: 5386 bytes
+- 触发原因: 任务完成
+- 关键内容: zsh 不继承 bash 导出的 module 函数；env.sh 增加 MODULESHOME/init/sh 守卫，bash/zsh 双回归通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

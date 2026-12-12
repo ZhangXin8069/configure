@@ -1,0 +1,88 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-12 22:38:56 +0800
+批次: zsh-module-init
+主任务: 修复 zsh 启动时 ~/env.sh 报 command not found: module
+触发原因: 任务完成
+摘要: zsh 不继承 bash 导出的 module 函数；env.sh 增加 MODULESHOME/init/sh 守卫，bash/zsh 双回归通过
+Git 根目录: /home/bingxing2/home/scx8080/configure
+
+## 关键日志
+### S1 — 复现与证据
+- 目标: 修复 zsh 启动时 ~/env.sh 第 2-4 行 `command not found: module`
+- 复现: 登录 bash 内执行 zsh，逐行报
+  /home/bingxing2/home/scx8080/env.sh:2: command not found: module（第 3、4 行同类）
+- 诊断:
+  $ type module                     # bash: function，环境含 BASH_FUNC_module%% 等导出函数
+  $ zsh -c 'whence -v module'       # module not found
+  $ ls -l ~/env.sh                  # 软链接 → configure/lib/bscc-v20261015/env.sh
+  $ grep -n 'env.sh' ~/.zshrc ~/.bashrc  # 两 shell 启动链均 source ~/env.sh
+- 判断: Environment Modules 5.2.0 的 module 是 shell 函数；登录 bash 由 profile 定义并
+  export -f，zsh 不导入 BASH_FUNC_*，因此 env.sh 的 module 调用整体失败。该发行版无
+  init/zsh，实测 MODULESHOME/init/sh 在 zsh 下可正常初始化并加载模块。
+
+### S2 — 修复
+- 改动: lib/bscc-v20261015/env.sh:1-9，在 `module purge` 前增加守卫：module 缺失时按
+  MODULESHOME（未设置时回退 /home/bingxing2/apps/tools/modules）source init/sh。
+- 影响面: 仅补齐 module 函数初始化；bash 已有 module 时守卫跳过，不重复初始化。
+
+## 验证与证据
+- 语法: bash -n 通过；zsh -n 通过。
+- 隔离 zsh（剔除 BASH_FUNC_* 且 unset MODULESHOME）source env.sh: module=module；
+  9 个 module 全部加载；gcc=/home/bingxing2/apps/compilers/gcc/11.3.0/bin/gcc；
+  python=.conda/envs/qcu/bin/python；conda=qcu；退出码 0。
+- 真实启动链: zsh -i -c（剔除导出函数）无 command not found，module list 正常，conda=qcu。
+- bash 回归: module=function，module list 正常，gcc 与 conda 均正确。
+- Git: git diff --check 退出码 0。
+
+## 变更与产物
+- 文件: lib/bscc-v20261015/env.sh:1-9（新增 module 初始化守卫）
+- 部署: ~/env.sh 是指向该文件的软链接，修改即生效，无需另行复制
+- 未改动: 文件中原有未提交的 QUDA/PYQUDA 段保持原样；未改 /etc、~/.zshrc、~/.bashrc
+- 日志: 本文件
+
+## 风险、限制与下一步
+- 风险: 若其他发行版/集群的 modules init 不在 MODULESHOME/init/sh，守卫不生效；当前 bscc 环境已实测通过。
+- 限制: 未验证 zsh 直接作为 login shell（chsh）的情形；本次场景 bash → zsh 已覆盖。
+- 下一步: 工作区含用户原有 QUDA 改动，未自动提交；如需入库，确认后按 form/rule 闸门提交。
+
+## 用户输入指令
+本环境中运行"zsh"后报"/home/bingxing2/home/scx8080/env.sh:2: command not found: module
+/home/bingxing2/home/scx8080/env.sh:3: command not found: module
+/home/bingxing2/home/scx8080/env.sh:4: command not found: module
+###env.sh in /home/bingxing2/home/scx8080/PyQCU is sourcing...:2026-12-12-22-29-56###
+###env.sh in /home/bingxing2/home/scx8080/PyQCU is done......:2026-12-12-22-29-56###
+(qcu) scx8080@paraai-n32-h-01-ccs-master-2
+2026/12/12 Saturday 22:29:56
+➜ /home/bingxing2/home/scx8080"
+
+## Agent 全文报告
+--- report begin ---
+✓ 修复完成
+  根因: module 是 Environment Modules 提供的 shell 函数，登录 bash 通过 profile 定义并
+        export -f（BASH_FUNC_module%%）；zsh 不导入 bash 导出函数，所以 ~/.zshrc 第 67 行
+        source ~/env.sh 后，第 2-4 行的 module 调用全部 command not found。
+  证据: bash 中 type module = function；zsh 中 whence -v module = not found；
+        ~/env.sh 是指向 lib/bscc-v20261015/env.sh 的软链接；该发行版无 init/zsh。
+  改动: lib/bscc-v20261015/env.sh:1-9 新增守卫——module 缺失时按 MODULESHOME（缺省回退
+        /home/bingxing2/apps/tools/modules）source init/sh，再执行原 module purge/load/list。
+  验证: bash -n、zsh -n 通过；隔离 zsh（无导出函数、无 MODULESHOME）source env.sh 后
+        9 个模块全部加载，gcc/python 路径正确，conda=qcu；真实 zsh -i 启动链无报错；
+        bash 回归正常；git diff --check 通过。
+  遗留: 工作区另有用户原有、未提交的 QUDA/PYQUDA 改动，未一并提交；未改任何系统配置。
+
+  ✓ auto 执行完成
+     目标: 修复 zsh 启动 ~/env.sh 的 command not found: module
+     路由: debug（报错定位与修复）；单步任务，未启用收敛循环
+     goal: 原生 goal 未启用（当前运行器无 get_goal/create_goal 工具）
+     授权: L2（常规；未执行破坏性操作）
+     收敛: 原复现路径错误消失 + 全部验证通过
+     轮数: 1 轮（根因证据充分，一次修复）
+     改动: lib/bscc-v20261015/env.sh:1-9
+     子技能: debug、log、rule（门控）
+     空闲注入: unavailable（无 TUI 看门狗接口）
+     日志: final → logs/（见 logs/AGENTS.md）
+     标签: 未创建（无标签类型语义、未授权提交）
+     Git: git diff --check 通过；未暂存/提交/推送（工作区含用户原有 QUDA 改动）
+     遗留: 如需提交，请确认是否连同 QUDA 改动一并入库
+--- report end ---
