@@ -346,8 +346,14 @@ if [[ -d "$ROOT/data" ]]; then
           "data/.gitignore is missing required rule: $ignore_entry"
       fi
     done
-    if ! git -C "$ROOT" check-ignore --no-index -q data/cache/form-audit-probe; then
-      report ERROR DATA_IGNORE_BYPASS "data/cache/form-audit-probe" \
+    cache_probe=data/cache/form-audit-probe
+    if [[ -L "$ROOT/data/cache" ]]; then
+      # Git never tracks through a symlink, so probe the link entry itself;
+      # check-ignore rejects paths below symlinks with "beyond a symbolic link".
+      cache_probe=data/cache
+    fi
+    if ! git -C "$ROOT" check-ignore --no-index -q "$cache_probe"; then
+      report ERROR DATA_IGNORE_BYPASS "$cache_probe" \
         "data/.gitignore must ignore cache and all runtime content"
     fi
     for contract_path in data/AGENTS.md data/README.md; do

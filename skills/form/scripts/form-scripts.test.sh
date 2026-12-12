@@ -166,6 +166,23 @@ grep -q $'^ERROR\tDATA_IGNORE_BYPASS\tdata/cache/form-audit-probe\t' <<<"$bypass
 grep -q $'^ERROR\tDATA_IGNORE_PATTERN\tdata/.gitignore\t' <<<"$bypass_output" ||
   fail "missing DATA_IGNORE_PATTERN finding"
 
+symlink_repo="$TMP_ROOT/data-cache-symlink-repo"
+make_repo "$symlink_repo"
+mkdir -p "$symlink_repo/data" "$TMP_ROOT/data-cache-target"
+ln -s "$TMP_ROOT/data-cache-target" "$symlink_repo/data/cache"
+cat >"$symlink_repo/data/.gitignore" <<'EOF'
+*
+!.gitignore
+!AGENTS.md
+!README.md
+EOF
+printf '' >"$symlink_repo/data/AGENTS.md"
+printf '' >"$symlink_repo/data/README.md"
+git -C "$symlink_repo" add data/.gitignore data/AGENTS.md data/README.md
+symlink_output=$("$DATA_TRACKING" --root "$symlink_repo" --quiet) ||
+  fail "data tracking guard should accept a symlinked data/cache"
+[[ -z "$symlink_output" ]] || fail "symlinked data/cache should not report findings"
+
 credential_repo="$TMP_ROOT/inline-url-credential-repo"
 make_repo "$credential_repo"
 mkdir -p "$credential_repo/lib/example"
