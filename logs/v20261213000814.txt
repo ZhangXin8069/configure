@@ -1,0 +1,45 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-13 00:08:14 +0800
+批次: zsh-module-push-tag
+主任务: 推送 zsh module 修复并创建 bug11 标签
+触发原因: 一般记录
+摘要: 3 个提交推送至 origin/main，bug11 注释标签跟随 dev75 并推送，远端对象已回读校验
+Git 根目录: /home/bingxing2/home/scx8080/configure
+
+## 关键日志
+### S1 — 交付闸门
+- 用户指令: push、push~tag
+- 陈旧锁: .git/index.lock（0 字节，2026-12-12 23:49:38 创建，无进程持有）移至
+  data/tmp/index.lock.stale-20261212T234938，未删除任何内容
+- 检查: bash -n 通过；form-scripts.test.sh PASS；form-data-tracking-check rc=0；
+  form-large-files-check 通过；git diff --cached --check 通过
+
+### S2 — 提交、推送与打标
+- 0d1af057 fix(form): data 审计兼容 data/cache 符号链接
+- 54e1dda9 fix(bscc): zsh 下初始化 module 并固定 QUDA/PyQuda 路径
+- 45f8ed83 docs(log): archive zsh module init fix
+- push: badf4f60..45f8ed83 main -> main（fast-forward）
+- tag: bug11 → 45f8ed83（follow dev75，已推送）
+- 远端回读: refs/heads/main = 45f8ed836db133caf13e344b624d65857d30e8c7；
+  refs/tags/bug11 = 7044f7171c12084817ce3fda1d308153f009a617；
+  refs/tags/bug11^{} = 45f8ed836db133caf13e344b624d65857d30e8c7
+
+## 验证与证据
+- 远端 main 与本地 HEAD 一致（45f8ed83）。
+- 标签对象与 peeled commit 均与本地一致。
+- 提交内容: env.sh module 守卫与 QUDA/PyQuda 路径、form 符号链接审计修复、最终日志。
+
+## 变更与产物
+- 提交: 0d1af057、54e1dda9、45f8ed83
+- 标签: bug11（new tag，已推送）
+- 日志: 本文件
+
+## 风险、限制与下一步
+- tag-chain 自检存在历史遗留 [BLOCK] bug2 的 peeled commit 不是 dev43 祖先；未自动改写历史。
+- 未执行 force push、未删除或改写任何已推送标签。
+- 工作区在日志提交后应保持干净（本日志与索引另行提交）。
+
+## 用户输入指令
+push
+push~tag

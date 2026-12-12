@@ -1672,3 +1672,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## zsh-module-push-tag - general - 2026-12-13 00:08:14 +0800
+- 主任务: 推送 zsh module 修复并创建 bug11 标签
+- 日志文件: logs/v20261213000814.txt
+- 文件大小: 1993 bytes
+- 触发原因: 一般记录
+- 关键内容: 3 个提交推送至 origin/main，bug11 注释标签跟随 dev75 并推送，远端对象已回读校验
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
