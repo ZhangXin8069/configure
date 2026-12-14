@@ -1,0 +1,45 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 20:48:51 +0800
+批次: 2026-12-14
+主任务: dev77 打标与推送（昆山环境重配置）
+触发原因: 阶段成果
+摘要: dev77 tag + push
+Git 根目录: /public/home/sunpeng_1/configure
+
+## 关键日志
+### S1 — dev77 打标与推送
+- 目标: 为昆山环境重配置、tuning 与多进程/真实算例验证创建开发快照标签并同步远程
+- 命令/操作: `tag-baseline.sh --latest`（dev76）；`tag-chain.sh --check/--repair --dry-run`；`git tag -a dev77`；`git push origin dev77`
+- 关键输出: 标签对象 `bbdb13d9...`，peeled commit `6f9bde42`（= 本地 HEAD）；`* [new tag] dev77 -> dev77`
+- 退出码: 0
+- 证据与判断: 本地/远程 peeled 一致；dev76 已推送，故未改写其 follow 链错误
+
+## 验证与证据
+- 测试/检查: `git ls-remote origin refs/tags/dev77 refs/tags/dev77^{}`；`tag-chain.sh --check --remote origin`
+- 结果: 远程 tag 对象与目标提交一致；链自检剩余既存问题 `bug2` 祖先断裂与 `dev76` follow 偏差
+- 未验证项: 无
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本日志
+- 产物: 注释标签 `dev77`
+- 未改动范围: 代码、配置与远程历史
+
+## 风险、限制与下一步
+- 风险: `bug2` peeled commit 非 `dev43` 祖先为既存链问题，不可仅靠改消息修复
+- 阻塞: 无
+- 下一步: 如需修复 `dev76` 前缀或 `bug2` 链，需明确授权改写已推送标签
+
+## 用户输入指令
+push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev77 已创建并推送
+
+- 类型/编号: dev77（dev 类型，接 tagger 时间基线 dev76）
+- 消息: follow dev76, 1. 重配置昆山 DCU 环境入口（DTK 25.04.4、内联 CUDA 兼容层、QUDA/PyQUDA、tuning 缓存）; 2. 修复 zsh 补全 _directory_stack/_ignored 报错并增加 fpath 兜底; 3. 实测 2 rank mpirun/P2P 与 L12x32 真实 clover 算例; 4. 归档昆山经验手册、验证矩阵与阶段日志; [claude code].
+- 目标提交: 6f9bde42（本地 HEAD）
+- 远程验证: refs/tags/dev77 = bbdb13d9..., peeled = 6f9bde42
+- 历史链: 链自检发现既存 `bug2` 祖先断裂与 `dev76` follow 偏差；dev76 已推送，按红线未改写，需人工授权后才能修复
+--- report end ---
