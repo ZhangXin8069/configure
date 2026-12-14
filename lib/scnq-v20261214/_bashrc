@@ -1,0 +1,16 @@
+# .bashrc
+
+# Source global definitions
+if [ -f /etc/bashrc ]; then
+	. /etc/bashrc
+fi
+
+# Uncomment the following line if you don't like systemctl's auto-paging feature:
+# export SYSTEMD_PAGER=
+
+# User specific aliases and functions
+
+if [ -f "$HOME/.vscode-server/sysroot.sh" ]; then . "$HOME/.vscode-server/sysroot.sh"; fi
+
+# opencode / claude（本机 ~/.local/bin；codex 未安装，安装后再补路径）
+export PATH="/public/home/scnq0utpop/.local/bin:$PATH"

@@ -1,0 +1,110 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-14 11:32:49 +0800
+批次: scnq-reconfigure
+主任务: scnq 环境重配置（ac9r 经验移植到 SC）
+触发原因: 任务完成
+摘要: 按 ac9r 经验重写 SC 环境入口并修复 conda 迁移栈，全链路验证通过
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — 现状取证与差异定位
+
+- 目标: 判定 `lib/scnq-v20261214/` 粗移植版与 SC（login02）实际环境的差异
+- 命令/操作: diff ac9r/scnq 两版 env.sh；核查模块根、登录 profile、conda 包前缀、venv、MPI 变量、curl ABI
+- 关键输出:
+  - 两版 env.sh 仅 git 模块一行差异（`apps/git/2.30.2`），其余直接复制；
+  - SC 模块根是 `/public/software/modules`（env.sh 写的 `.../modules/base` 不存在）；
+  - `/etc/profile.d/rocm-gcc-mpi-default.sh` 预置 `compiler/rocm/dtk-22.10.1` 与 hpcx MPI；
+  - `$HOME/miniforge3` 与 `venv-torch` 内嵌 `/work/home/ac9rhm6bgh` 前缀：libibverbs、libcurl、prterun 等；
+  - venv `pyvenv.cfg` 的 home 指向 ac9r，venv python 报 `No module named 'encodings'`；
+  - HPC-X 注入 `OMPI_MCA_pml=ucx`、`OMPI_MCA_btl=^uct`、`OPAL_PREFIX` 等，import mpi4py/pyquda 在登录节点 SIGSEGV；
+  - 系统 `/usr/bin/curl` 7.29.0 前端加载 conda libcurl 8.23.0，报 `curl: (4)`。
+- 退出码: 崩溃复现 exit=139；curl 复现 rc=4
+- 证据与判断: env.sh 旧版把 `OMPI_MCA_mca_base_component_path` 钉到 `$HOME/miniforge3/lib/openmpi`（仅 5 个 GPU 附加组件），导致 pml 组件缺失崩溃；ac9r 的这条经验在 SC 不适用。
+
+### S2 — 本机软件栈修复
+
+- 目标: 恢复 conda OpenMPI / rdma-core / curl / venv 可用
+- 命令/操作:
+  - `conda install -y --force-reinstall --copy openmpi=5.0.11`（build 更新为 hae23742_4）
+  - `conda install -y --force-reinstall --copy rdma-core=66.0`
+  - `conda install -y --copy curl`；`conda install -y --force-reinstall --copy ca-certificates openssl libcurl`
+  - `venv-torch/pyvenv.cfg` 的 home 改本机；miniforge3 `bin/`、`etc/` 下 88 个文本脚本与 venv `bin/` 下 13 个脚本的 ac9r 前缀批量重定位（备份在 data/tmp/conda-prefix-backup，不入库）
+- 关键输出:
+  - `mpirun --version` → Open MPI 5.0.11；`prterun --version` → PRRTE 3.0.14；
+  - libibverbs 前缀 → `$HOME/miniforge3/etc/libibverbs.d`；
+  - conda curl HTTPS rc=0；Python urllib HTTPS OK；venv torch 2.1.0、pip 23.0.1 正常。
+- 退出码: 各 conda 事务 rc=0
+- 证据与判断: 旧包缓存中 softlink 被解引用成普通文件（mpiCC 与 opal_wrapper 同大小），libmamba 复制失败；改用独立 `CONDA_PKGS_DIRS` 与 conda `--copy` 成功。
+
+### S3 — env.sh 重写与验证
+
+- 目标: 按 SC 实际改写 `lib/scnq-v20261214/env.sh` 与文档并验证
+- 命令/操作:
+  - 重写 env.sh：模块根 `/public/software/modules`、`unset LOADEDMODULES`、`apps/git/2.30.2`、HPC-X 变量清理（不设 component_path）、安装留档更新（SC wheel 路径、conda 重定位记录）、`quda_use_dtk` 路径改 `compiler/rocm/dtk-$ver`；
+  - 重写 AGENTS.md；新增目录内 `.gitignore` 放行快照；`_bashrc` 删除失效的 `/work/home/ac9rhm6bgh/.local/bin`；`lib/_env/setup.md` 索引补 `scnq-v*` 行。
+- 关键输出:
+  - `bash -n`=0、`zsh -n`=0；
+  - 干净 `env -i` 下 bash 与 zsh source 后：`DTKROOT=/public/software/compiler/rocm/dtk-25.04.2`、`CUDA_PATH=.../cuda/cuda`、`CUDAARCHS=75`、git=`/public/software/apps/git/2.30.2/bin/git`、nvcc 可用；
+  - `mpi4py`（Open MPI 5.0.11）与 `pyquda`（base 与 venv）导入 OK；
+  - 重复 source 幂等：cuda_bin_count=1、conda_lib_count=1、openssl_count=1；
+  - `~/.bashrc`、`~/.zshrc`、`~/env.sh` 与目录文件 diff 一致（三处均为符号链接）。
+- 退出码: 全部 0
+- 证据与判断: 配置在本机自洽，三处符号链接部署一致。
+
+## 验证与证据
+
+- 测试/检查: `bash -n`、`zsh -n`、干净 bash/zsh source、mpi4py/pyquda 导入、幂等计数、部署 diff、敏感信息扫描、`form-audit --strict --quiet`、`form-data-tracking-check --quiet`、`git diff --check`
+- 结果: 全部通过；form 审计 rc=0、数据跟踪 rc=0、diff --check rc=0、敏感信息无命中
+- 未验证项:
+  - `srun --mpi=pmix` + PyQUDA 的计算节点组合（需 DCU 节点与作业实测）；
+  - `python -m pyqcu --json` 的 kupl/cuda available 状态（本轮未重跑）；
+  - `pyquda.init()` 需要 DCU 设备，登录节点不可验证。
+
+## 变更与产物
+
+- 文件:
+  - `lib/scnq-v20261214/env.sh`（重写）
+  - `lib/scnq-v20261214/AGENTS.md`（重写）
+  - `lib/scnq-v20261214/.gitignore`（新增，放行 `_bashrc`/`_zshrc`）
+  - `lib/scnq-v20261214/_bashrc`（删除失效 ac9r 路径）
+  - `lib/scnq-v20261214/_zshrc`（快照，未改）
+  - `lib/_env/setup.md`（快照索引补登记）
+- 产物: 本机 conda 环境修复（openmpi/rdma-core/curl/venv 前缀重定位）
+- 未改动范围: 根 `env.sh`、其他 `lib/` 快照、`skills/`、`tools/`、`hooks/`
+
+## 风险、限制与下一步
+
+- 风险: 更深的二进制 ac9r 前缀可能残留（已抽查 libucm/libmpi/pyquda 无命中）；`conda-meta` 旧 prefix 记录未改写；base 的 torch 2.6.0+cu124 与 DCU 无关，勿混用
+- 阻塞: 无
+- 下一步: 在 DCU 计算节点提交短作业验证 `srun --mpi=pmix` + `pyquda.init(backend='torch', backend_target='hip')`
+
+## 用户输入指令
+
+当前环境[scnq]为[ac9r]的近似环境[不完全相同],当前的配置为直接copy的粗移植版,现在根据ac9r的经验重新配置acnq直至完美
+
+## Agent 全文报告
+
+--- report begin ---
+任务：按 ac9r 的实战经验把 scnq（SC 集群 login02）从"直接 copy 的粗移植版"重新配置到本机可用。
+
+改动内容：
+1. `lib/scnq-v20261214/env.sh` 重写：模块根改为 `/public/software/modules`，git 模块 `apps/git/2.30.2`，DTK 保持 25.04.2；新增 HPC-X 注入变量清理（`OPAL_PREFIX`、`OMPI_MCA_pml/btl/...`、`UCX_*`），不再设置 `OMPI_MCA_mca_base_component_path`；安装留档与 QUDA/PyQUDA 段按 SC 实际更新。
+2. `AGENTS.md` 重写为 SC 实际内容（差异表、迁移重定位记录、已知陷阱、验证命令与实测结果）。
+3. 新增目录内 `.gitignore` 放行 `_bashrc`/`_zshrc`（与 ac9r 目录同一策略）；`_bashrc` 删除失效的 `/work/home/ac9rhm6bgh/.local/bin`；`lib/_env/setup.md` 索引补 `scnq-v*`。
+4. 本机软件栈修复（仓库外）：conda 环境从 ac9r 复制导致的大量前缀残留——重装 openmpi 5.0.11、rdma-core 66.0、curl/libcurl/ca-certificates/openssl；miniforge3 的 88 个与 venv 的 13 个文本脚本前缀重定位；venv `pyvenv.cfg` 修复。
+
+推理依据：
+- 逐项实测定位：env.sh 的 component_path 钉死 conda 目录（仅 5 个 GPU 附加组件）是 mpi4py 段错误的直接原因；HPC-X 的 `OMPI_MCA_pml=ucx` 导致 pml 框架无组件；`OPAL_PREFIX` 导致 prterun-exec-failed。
+- conda 环境是 ac9r 前缀的整体复制（libibverbs/libcurl/prterun 内嵌 `/work/home/ac9rhm6bgh`，venv 的 home 指向 ac9r），必须按包重装或文本重定位；旧包缓存的 softlink 已变形，改用独立 `CONDA_PKGS_DIRS`。
+
+验证结果：
+- `bash -n`/`zsh -n` 均 0；干净 `env -i` 下 bash 与 zsh source 均成功，DTKROOT/CUDA_PATH/CUDAARCHS/git/nvcc 正确；mpi4py 与 pyquda（base/venv）导入 OK；重复 source 幂等计数均为 1。
+- `~/.bashrc`、`~/.zshrc`、`~/env.sh` 三处符号链接与目录文件一致；form 审计、数据跟踪检查、`git diff --check`、敏感信息扫描全部通过。
+- 未验证：srun --mpi=pmix + PyQUDA 的计算节点组合；pyquda.init() 需 DCU 设备；pyqcu 的 available 状态本轮未重跑。
+
+后续步骤：
+- 在 DCU 计算节点用短作业验证 srun --mpi=pmix + pyquda.init；若出现更深层 ac9r 前缀告警，按 AGENTS.md 的 `conda install --force-reinstall --copy <包>` 方法处理。
+--- report end ---

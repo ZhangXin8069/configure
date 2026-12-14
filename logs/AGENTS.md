@@ -1681,3 +1681,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## scnq-reconfigure - final - 2026-12-14 11:32:49 +0800
+- 主任务: scnq 环境重配置（ac9r 经验移植到 SC）
+- 日志文件: logs/v2026121411.txt
+- 文件大小: 8013 bytes
+- 触发原因: 任务完成
+- 关键内容: 按 ac9r 经验重写 SC 环境入口并修复 conda 迁移栈，全链路验证通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+
