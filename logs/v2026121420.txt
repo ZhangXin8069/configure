@@ -1,0 +1,79 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-14 20:33:45 +0800
+批次: 2026-12-14
+主任务: 昆山 DCU 环境重配置（zsh 补全 + PyQUDA/tuning）
+触发原因: 任务完成
+摘要: kunshan-v20261214 重配置
+Git 根目录: /public/home/sunpeng_1/configure
+
+## 关键日志
+### S1 — zsh Tab 补全报错定位与修复
+- 目标: 修复 `_cd:51: _directory_stack: function definition file not found` 与 `_main_complete:173: _ignored: ...`
+- 命令/操作: 检查 zsh 5.0.2 函数库、fpath、compdump；ssh 对比 login07/login09/login10；伪终端真实 Tab 复现
+- 关键输出: 三个节点均有 903 个函数文件且 `_directory_stack`/`_ignored` 存在；fpath 含 `/usr/share/zsh/5.0.2/functions`；新会话补全正常
+- 退出码: 0
+- 证据与判断: 旧会话 fpath 被改写后，已加载的 `_cd`/`_main_complete` 的惰性 autoload 依赖找不到文件；非系统缺文件/节点差异
+
+### S2 — PyQUDA 环境修复
+- 目标: 让 `import pyquda` 与 DCU `pyquda.init()` 可用
+- 命令/操作: 定位 jiangxy QUDA 与 huzhch `.39Pyquda`；补 `libgfortran.so.4` 最小前缀；清除 cp38 PYTHONPATH；DTK 25.04.4；内联 CUDA 兼容层
+- 关键输出: `pyquda 0.10.51 | pyquda_utils 0.10.51.post26 | cupy 12.3.0 | mpi4py 4.1.1`
+- 退出码: 0
+- 证据与判断: 干净 bash/zsh source 后导入成功；跨版本 PYTHONPATH 与运行库缺失为主因
+
+### S3 — DCU init 与 tuning 生产配置
+- 目标: 启用 QUDA tuning 缓存并验证
+- 命令/操作: `env.sh` 导出 `QUDA_RESOURCE_PATH`/`QUDA_ENABLE_TUNING=1`；提交 kshdnormal 1 卡作业；首轮/次轮 Wilson invert
+- 关键输出: init OK 35.7s；首轮写 41 组（31.2s）；次轮 `Loaded 41 sets`（17.8s）
+- 退出码: 0
+- 证据与判断: tuning 缓存闭环成立，后续作业可直接复用
+
+## 验证与证据
+- 测试/检查: `bash -n`/`zsh -n`；干净 bash/zsh source；幂等计数；login07/login10 伪终端 Tab；DCU 作业 131284860/131286365；form audit、data tracking、snapshot verify
+- 结果: 全部通过（退出码 0）；Tab 补全无报错；pyquda import/init/invert 均成功
+- 未验证项: 多进程 `mpirun -n N`、P2P、真实生产算例
+
+## 变更与产物
+- 文件: `lib/kunshan-v20261214/env.sh`、`_zshrc`、`AGENTS.md`、`setup.md`、`.gitignore`、`sleep.sh`、`1dcu_sleep.sh`、`refer.md`
+- 产物: tuning 缓存 `$HOME/quda-build/quda-resource/quda-mpi-gfx906/tunecache.tsv`（约 13 KB，41 组）；作业日志在 `data/tmp/`
+- 未改动范围: 仓库其他目录与系统配置
+
+## 风险、限制与下一步
+- 风险: PyQUDA 解释器复用 huzhch_p 只读 venv，对方重建即失效；PyQCU（py3.8）与 PyQUDA（py3.9）不能共用解释器
+- 阻塞: 无
+- 下一步: 旧会话 `exec zsh` 或 `source ~/.zshrc`；生产算例首次运行填充 tuning；多进程与真实算例按项目实测
+
+## 用户输入指令
+1. 参考{lib/kunshan-v20261214/*.md},配置{lib/kunshan-v20261214}(格式参考{lib/scnq-v20261214}),解决"_cd:51: _directory_stack: function definition file not found"与"_main_complete:173: _ignored: function definition file not found"和pyquda配置问题
+2. 需要启用pyquda的tune功能,以获得真实生产配置
+
+## Agent 全文报告
+--- report begin ---
+✓ 昆山 DCU 环境重配置完成（lib/kunshan-v20261214）
+
+改动内容
+- env.sh 重写：模块（DTK 25.04.4）、CUDA 兼容层内联、QUDA/PyQUDA（.39Pyquda）、libgfortran.so.4 最小前缀、跨版本 PYTHONPATH 清理、QUDA tuning 缓存、函数与安装记录
+- _zshrc：compinit 前 fpath 兜底，修复 _directory_stack/_ignored 报错
+- AGENTS.md / setup.md：结构化说明与完整经验手册
+- .gitignore：放行 _bashrc/_zshrc；refer.md 保留
+- sleep.sh / 1dcu_sleep.sh：补 --time，修正 --gres 格式
+
+推理依据
+- zsh：系统 5.0.2 函数文件齐全（login07/09/10 各 903 个），fpath 完整；报错源于旧会话 fpath 被改写后 _cd/_main_complete 的惰性 autoload 依赖找不到文件
+- pyquda：jiangxy QUDA（RUNPATH→DTK 25.04.4）+ huzhch .39Pyquda（py3.9）；主因是 cp38 site-packages 注入 PYTHONPATH、缺 libgfortran.so.4、DTK 版本不匹配
+- tuning：QUDA_RESOURCE_PATH + QUDA_ENABLE_TUNING=1，首次调优落盘、后续复用
+
+验证结果
+- bash -n/zsh -n 全部通过；干净 bash/zsh source 后 pyquda 导入 OK（0.10.51）
+- 幂等：重复 source 后 PATH/LD_LIBRARY_PATH 各计数 1；PYTHONPATH 无 cp38
+- zsh Tab：login07/login10 均补全 kunshan-v20261214/ 且无报错
+- DCU：作业 131284860 init OK（35.7s，QUDA 9.16s，rc=0）
+- tuning：作业 131286365 首轮写 41 组（31.2s），次轮 Loaded 41 sets（17.8s）
+- form audit / data tracking / snapshot verify 均 rc=0
+
+后续步骤
+- 当前 shell：exec zsh 或 source ~/.zshrc（旧会话需重载 fpath）
+- 生产算例首次运行会填充 tuning，之后复用
+- 多进程 mpirun/P2P 与真实算例待项目实测
+--- report end ---
