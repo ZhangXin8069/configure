@@ -1726,3 +1726,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## scnq-tag - general - 2026-12-14 17:34:34 +0800
+- 主任务: 推送与 dev76 标签
+- 日志文件: logs/v20261214173434.txt
+- 文件大小: 2169 bytes
+- 触发原因: 一般记录
+- 关键内容: main 已推送；dev76 注释标签 follow dev75 指向 619e9efe 并推送，回读一致
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

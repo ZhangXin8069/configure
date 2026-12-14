@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-14 17:34:34 +0800
+批次: scnq-tag
+主任务: 推送与 dev76 标签
+触发原因: 一般记录
+摘要: main 已推送；dev76 注释标签 follow dev75 指向 619e9efe 并推送，回读一致
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — 推送与 dev76 标签
+
+- 目标: 推送 main 分支并为本次 scnq 重配置创建/推送 dev76 标签
+- 命令/操作:
+  - `git log --oneline dev75..HEAD`、`git diff --stat dev75..HEAD`：dev75（8d01ee8c）以来共 10 个提交（scnq 快照/修复/实测/经验手册 + 之前的 bscc/form 修复）；
+  - `bash skills/tag/tag-chain.sh --check`：仍报 `bug2` 的 peeled commit 不是 `dev43` 的祖先（BLOCK，可安全修正 0，未改写历史）；
+  - `git tag -a dev76 -m "follow dev75, 1. 新增 scnq-v20261214 快照并按实测重配置（模块根、HPC-X MPI、conda 迁移、zsh/ncurses、PyQUDA、PyQCU、经验手册）; [claude code]." 619e9efe`
+  - `git push origin main`（Everything up-to-date）；`git push origin dev76`（`[new tag] dev76 -> dev76`）
+- 关键输出: 本地 dev76 为注释对象 `e8408c7b7c1d0818015cf3e41e7223efcd3fdc98`，peeled 目标 `619e9efe`；远端 `refs/tags/dev76` 与 `refs/tags/dev76^{}` 回读一致
+- 退出码: 0
+- 证据与判断: 标签创建、推送与回读校验全部通过；历史链既有问题未处理（不属本次标签）。
+
+## 验证与证据
+
+- 测试/检查: `git cat-file -t dev76`（tag）、`git rev-parse dev76^{}`、`git ls-remote origin` 回读
+- 结果: 本地与远端标签对象、peeled commit、main HEAD 三方一致（`619e9efe`）
+- 未验证项: `tag-chain.sh --check` 的 bug2 历史链问题（留待人工判断，未改写）
+
+## 变更与产物
+
+- 文件: 无（标签操作）
+- 产物: `dev76` 注释标签（follow dev75）
+- 未改动范围: 历史标签、其他分支
+
+## 风险、限制与下一步
+
+- 风险: bug2 历史链问题仍存在，后续 tag-chain 自检会继续报 BLOCK
+- 阻塞: 无
+- 下一步: 如需修复 bug2 历史链，需人工确认目标提交与消息修正方案（不可安全自动修正）
