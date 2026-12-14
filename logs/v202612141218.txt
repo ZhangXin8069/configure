@@ -1,0 +1,62 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 12:18:28 +0800
+批次: scnq-dcu-test
+主任务: kshdtest01 DCU 环境实测
+触发原因: 阶段成果
+摘要: DCU 节点实测通过：DTK/torch/mpi4py/PyQUDA init/srun pmix_v3/PyQCU kupl；修复 pyquda 的 libquda RPATH 缺口
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — DCU 作业实测（kshdtest01）
+
+- 目标: 在 DCU 计算节点实测 scnq 环境的完整链路（DTK/torch/MPI/PyQUDA/PyQCU/srun）
+- 命令/操作:
+  - `sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 --gres=dcu:1 --time=00:15:00`（作业 131228964，节点 e06r4n05）
+  - 修复后复测 `pyquda.init`（作业 131229728）
+- 关键输出:
+  - `source ~/configure/env.sh` 与 `~/env.sh` 均 rc=0；`OMPI_MCA_pml`/`OPAL_PREFIX` 在作业中已 unset；
+  - rocminfo：Hygon C86 7185、`gfx906` 可见；`hipinfo` 在该节点 Permission denied（非关键）；
+  - venv torch：`torch 2.1.0 hip 5.7.24164`、`cuda_available True`；
+  - mpi4py：Open MPI 5.0.11 导入正常；
+  - `srun --mpi=pmix_v3 -n 2`：rank 0/1 正常输出，`srun_rc=0`；
+  - PyQCU 0.1.19：kupl `available=true`，cuda 后端 `Cython bridge is not built in this installation`；
+  - 首次 `pyquda.init` 失败：`ImportError: libquda.so: cannot open shared object file`——扩展 RPATH 指向 `/work/home/ac9rhm6bgh/quda-build/quda-install/lib`；
+  - env.sh 增加 `$QUDA_PATH/lib` 幂等前置后复测：`pyquda init OK`（initQuda 10.4 s），`pyquda_rc=0`。
+- 退出码: 两个作业均 COMPLETED（131228964: 2:47；131229728: 1:22）
+- 证据与判断: 环境在 DCU 节点可用；唯一缺口是 PyQUDA 扩展的迁移 RPATH，已用 LD_LIBRARY_PATH 解决。
+
+## 验证与证据
+
+- 测试/检查: Slurm 作业两次、`sacct` 状态、作业日志关键行核对
+- 结果: 通过（DTK、torch、mpi4py、PyQUDA init、srun pmix_v3、PyQCU kupl）
+- 未验证项: `srun` 下多进程 `pyquda.init`（仅测单进程 init）；PyQCU cuda 后端（未构建）
+
+## 变更与产物
+
+- 文件:
+  - `lib/scnq-v20261214/env.sh`（QUDA 段与 `quda_activate_pyquda` 前置 `QUDA_PATH/lib`）
+  - `lib/scnq-v20261214/AGENTS.md`（新增 DCU 实测小节与提交模板）
+- 产物: 作业日志 `data/tmp/dcu-env-test-131228964.log`、`data/tmp/pyquda-init-test-131229728.log`（临时，不入库）
+- 未改动范围: 用户 `$HOME/quda-build` 构建产物
+
+## 风险、限制与下一步
+
+- 风险: pyquda 的 quda 扩展 RPATH 仍含 ac9r 路径（LD_LIBRARY_PATH 已覆盖，未 patchelf）；pyqcu cuda 后端未构建
+- 阻塞: 无
+- 下一步: 需要 cuda 后端时在计算节点执行 `quda_install_pyqcu cuda`；多进程 `srun` + `pyquda.init` 可按同一模板追加验证
+
+## Agent 全文报告
+
+--- report begin ---
+在 kshdtest01 分区（DCU gfx906 节点 e06r4n05）完成环境实测：
+
+1. 作业内 source 根 env.sh 与 scnq env.sh 均成功，HPC-X 的 MPI 变量清理生效；DTKROOT、CUDA_PATH、CUDAARCHS 正确。
+2. venv 的 DTK torch 2.1.0（hip 5.7.24164）可用，cuda_available True；base 的 mpi4py（Open MPI 5.0.11）导入正常。
+3. `srun --mpi=pmix_v3 -n 2` 正常（rank 0/1），此前遗留的 srun+PMIx 组合验证通过。
+4. PyQCU 0.1.19 的 kupl 后端 available=true；cuda 后端因安装时未构建 Cython bridge 而不可用（需要时在计算节点重装）。
+5. 首次 `pyquda.init([1,1,1,1], backend='torch', backend_target='hip')` 失败：扩展 RPATH 指向 ac9r 的 quda-install/lib，`libquda.so` 找不到。env.sh 已把 `$QUDA_PATH/lib` 幂等前置到 LD_LIBRARY_PATH；复测 init 成功（initQuda 10.4 秒，rc=0）。
+
+提交模板已写入 AGENTS.md：`sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 --gres=dcu:1 --time=00:15:00`。未验证项：srun 下多进程 pyquda.init、pyqcu cuda 后端。
+--- report end ---

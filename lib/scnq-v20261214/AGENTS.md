@@ -221,6 +221,38 @@ source 自身；本文件已内联规避，bash/zsh 结果一致。
 SC 的 `/usr/bin/zsh` 是 5.0.2，声明+赋值写法会被排序限定符解析器误读。本目录
 `env.sh` 不含该写法；修改含 glob 的数组代码时先 `local -a` 声明再赋值并加 `[ -d ]`。
 
+## DCU 计算节点实测（kshdtest01，2026-12-14）
+
+SC 的 DCU 分区是 `kshdtest01`（199 节点、796 DCU；旧构建脚本里的 `xahdtest` 分区已不存在）。
+提交模板（显式资源，短测试）：
+
+```bash
+sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 \
+  --gres=dcu:1 --time=00:15:00 -o data/tmp/dcu-env-test-%j.log <脚本>
+```
+
+实测结果（作业 131228964 / 131229728，节点 e06r4n05，DCU gfx906）：
+
+| 项 | 结果 |
+|---|---|
+| env.sh（根 + scnq）source | rc=0；DTKROOT/CUDA_PATH/CUDAARCHS 正确；HPC-X 变量清理生效（`OMPI_MCA_pml`/`OPAL_PREFIX` 均 unset） |
+| rocminfo | Hygon C86 7185 平台，`gfx906` 可见（`hipinfo` 在该节点 Permission denied，非关键） |
+| venv torch | `torch 2.1.0 hip 5.7.24164`，`cuda_available True` |
+| mpi4py（base） | Open MPI 5.0.11，导入正常 |
+| PyQUDA init | `init([1,1,1,1], backend='torch', backend_target='hip')` 成功（initQuda 10.4 s，rc=0） |
+| PyQCU | kupl `available=true`；cuda 后端 `Cython bridge is not built in this installation` |
+| srun --mpi=pmix_v3 -n 2 | rank 0/1 正常输出，无崩溃（`srun --mpi=list` 支持 pmix_v3/pmi2） |
+
+**PyQUDA 的 libquda 修复**：`site-packages/pyquda/quda*.so` 的 RPATH 是迁移前 ac9r 的
+`/work/home/ac9rhm6bgh/quda-build/quda-install/lib`，不处理会报
+`ImportError: libquda.so: cannot open shared object file`。env.sh 的 QUDA 段已把
+`$QUDA_PATH/lib` 幂等前置到 `LD_LIBRARY_PATH`（`quda_activate_pyquda` 同样处理），
+重测 `pyquda.init` 成功。
+
+**PyQCU cuda 后端**：当前安装只有 kupl 后端；需要 cuda 后端时在计算节点执行
+`quda_install_pyqcu cuda`（等价 `PYQCU_BUILD_BACKEND=cuda MAKEFLAGS=-j2 pip install
+--no-cache-dir pyqcu`）重新构建，本轮未执行。
+
 ## 验证
 
 ```bash

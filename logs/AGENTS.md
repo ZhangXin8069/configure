@@ -1699,3 +1699,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## scnq-dcu-test - stage - 2026-12-14 12:18:28 +0800
+- 主任务: kshdtest01 DCU 环境实测
+- 日志文件: logs/v202612141218.txt
+- 文件大小: 3901 bytes
+- 触发原因: 阶段成果
+- 关键内容: DCU 节点实测通过：DTK/torch/mpi4py/PyQUDA init/srun pmix_v3/PyQCU kupl；修复 pyquda 的 libquda RPATH 缺口
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

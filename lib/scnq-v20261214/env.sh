@@ -217,6 +217,17 @@ EOF
 # ------------------------------------------------------------
 export QUDA_PATH="$HOME/quda-build/quda-install"
 export PYQUDA_VENV="$HOME/quda-build/venv-torch"
+# PyQUDA 的 quda 扩展（site-packages/pyquda/quda*.so）RPATH 是迁移前
+# ac9r 的路径（/work/home/ac9rhm6bgh/quda-build/quda-install/lib），运行时
+# 必须把本机 QUDA_PATH/lib 前置到 LD_LIBRARY_PATH，否则 pyquda.init()
+# 报 ImportError: libquda.so: cannot open shared object file（2026-12-14
+# 在 kshdtest01 实测）。幂等前置。
+if [ -d "$QUDA_PATH/lib" ]; then
+    case ":${LD_LIBRARY_PATH:-}:" in
+        *":$QUDA_PATH/lib:"*) ;;
+        *) export LD_LIBRARY_PATH="$QUDA_PATH/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+fi
 
 # PyQUDA 用 pycparser（纯 C 语法）解析 C++ 的 quda.h，需预处理规整
 export PYCPARSER_FAKE_LIBC="$(
@@ -249,6 +260,12 @@ quda_activate_pyquda() {
         esac
     fi
     export QUDA_PATH
+    if [ -d "$QUDA_PATH/lib" ]; then
+        case ":${LD_LIBRARY_PATH:-}:" in
+            *":$QUDA_PATH/lib:"*) ;;
+            *) export LD_LIBRARY_PATH="$QUDA_PATH/lib:$LD_LIBRARY_PATH" ;;
+        esac
+    fi
     echo "PyQUDA: 解释器 $PYQUDA_VENV/bin/python"
     echo "PyQUDA: 用法 init([1,1,1,1], backend='torch', backend_target='hip')"
 }
