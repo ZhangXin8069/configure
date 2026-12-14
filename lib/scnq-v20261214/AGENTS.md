@@ -150,6 +150,8 @@ pml framework`）。2026-12-14 逐项实测的三条根因：
 | openmpi 5.0.11 的 `prterun` help 路径指向 ac9r，`mpirun` 报 `prterun-exec-failed` | `conda install --force-reinstall --copy openmpi=5.0.11`（build 更新为 `hae23742_4`） | `mpirun --version`、`prterun --version` 正常 |
 | rdma-core 的 `libibverbs.so.1` 内嵌 ac9r 配置目录 | `conda install --force-reinstall --copy rdma-core=66.0` | `strings` 显示 `$HOME/miniforge3/etc/libibverbs.d` |
 | `libcurl` 的 CA 路径指向 ac9r（`curl: (77)`） | `conda install --force-reinstall --copy ca-certificates openssl libcurl` + 安装 `curl` 8.23.0 前端 | conda curl 请求 rc=0、Python urllib HTTPS OK |
+| conda zsh 5.9.2 的模块/functions 路径指向 ac9r，`zle/parameter/regex` 加载失败 | `conda install --force-reinstall --copy zsh` | `strings zsh` 显示本机 `lib/zsh/5.9.2`；交互启动无模块错误 |
+| conda ncurses 的 terminfo 路径指向 ac9r，`clear` 报 `terminals database is inaccessible` | `conda install --force-reinstall --copy ncurses` | `libtinfo` 路径为本机；`clear` 正常输出转义序列 |
 
 遗留与限制：
 - 更深层的二进制前缀可能仍有 ac9r 残留（已抽查 `libucm`/`libmpi`/`pyquda` 无命中）；
@@ -199,6 +201,20 @@ source 自身；本文件已内联规避，bash/zsh 结果一致。
 报 `curl: (4) ...build-time decision`。判断：`curl --version` 前端与 `libcurl/` 版本
 不一致。修复：PATH 中 conda 的 `curl` 8.23.0（`$HOME/miniforge3/bin/curl`）优先；
 或单次 `env -u LD_LIBRARY_PATH /usr/bin/curl`；Python `urllib` 不受影响（实测 HTTPS OK）。
+
+### zsh 启动错误（2026-12-14 修复）
+
+- `clc` 是 oh-my-zsh 的 alias（`clc=clear`）。曾报 `terminals database is inaccessible`：
+  conda ncurses 的 `libtinfo` 内嵌 ac9r terminfo 路径；`conda install --force-reinstall
+  --copy ncurses` 后恢复（系统 `/usr/bin/clear` 一直正常）。
+- conda zsh 5.9.2（`$HOME/miniforge3/bin/zsh`，PATH 中最先）曾因内嵌 ac9r 模块路径报
+  `failed to load module zsh/zle|parameter|regex`、`compinit: function definition file
+  not found`；重装 zsh 后恢复。
+- 非登录交互 zsh 仍会打印一次 `/etc/profile.d/rocm-gcc-mpi-default.sh:6: parse error
+  near '|'`：该文件由 root 所有，第 6 行是 bash 正则语法（`[[ "$USER" =~ root|ksadmin ]]`），
+  zsh 的 `/etc/zshrc` 在非登录交互 shell 中 source `/etc/profile.d/*.sh` 时无法解析。
+  env.sh 的模块初始化不依赖它，功能无影响；消除需管理员修改系统脚本，或用户级在
+  `~/.zshenv` 设 `setopt no_global_rcs`（会跳过全部全局 rc，改 shell 启动文件前需用户确认）。
 
 ### 旧版 zsh 的 `local -a x=(glob)`
 

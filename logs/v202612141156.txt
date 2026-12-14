@@ -1,0 +1,72 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 11:56:15 +0800
+批次: scnq-zsh-clear-fix
+主任务: scnq zsh/clc 启动错误修复
+触发原因: 阶段成果
+摘要: 重装 conda zsh/ncurses 修复模块与 terminfo 前缀，zsh 与 clc 启动恢复正常
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — 复现 zsh 与 clc 错误
+
+- 目标: 定位用户反馈的「终端运行 zsh 依旧错误」「clc 也依旧错误」
+- 命令/操作: `zsh -l -i`、`zsh -i`、`type -a zsh/clear`、二进制前缀 strings 检查
+- 关键输出:
+  - `zsh` = `$HOME/miniforge3/bin/zsh` 5.9.2（PATH 中最先），内嵌 `/work/home/ac9rhm6bgh/miniforge3/lib/zsh/5.9.2` 与 functions 路径；
+    报 `failed to load module zsh/zle|parameter|regex`、`compinit: function definition file not found`、`bashcompinit: function definition file not found`；
+  - `clc` 是 oh-my-zsh 的 alias（`clc=clear`）；conda `clear` 报 `terminals database is inaccessible`
+    （`libtinfo.so.6` 内嵌 `/work/home/ac9rhm6bgh/miniforge3/share/terminfo`）；
+  - 系统 `/usr/bin/clear` 正常；
+  - `/etc/profile.d/rocm-gcc-mpi-default.sh:6: parse error near '|'`（该文件 root 所有，bash 正则语法，zsh 非登录交互 shell 由 /etc/zshrc source）。
+- 退出码: zsh 启动 rc=0（错误为诊断输出）；conda clear rc=0 但无输出
+- 证据与判断: zsh 与 ncurses 均为 conda 迁移环境的前缀残留；系统脚本问题为独立系统配置缺陷。
+
+### S2 — 修复与验证
+
+- 目标: 恢复 zsh 模块加载与 clear/terminfo
+- 命令/操作:
+  - `conda install -y --force-reinstall --copy zsh`
+  - `conda install -y --force-reinstall --copy ncurses`
+- 关键输出:
+  - `strings zsh` → `/public/home/scnq0utpop/miniforge3/lib/zsh/5.9.2`；
+  - `strings libtinfo.so.6` → `/public/home/scnq0utpop/miniforge3/share/terminfo`；
+  - `zsh -i -c 'clc; echo CLC_OK'` → `CLC_OK`，无 terminals database 错误；
+  - 交互 zsh：`DTKROOT=/public/software/compiler/rocm/dtk-25.04.2`、`CUDA_PATH=.../cuda/cuda`、`nvcc` 可用、`mpi4py OK`、`pyquda OK`；
+  - `lib/*.so*` 的 ac9r 前缀扫描 0 命中。
+- 退出码: conda 事务 rc=0；验证命令全部 0
+- 证据与判断: conda zsh 与 ncurses 已在本机前缀重建；zsh 模块与 terminfo 正常。
+
+## 验证与证据
+
+- 测试/检查: zsh 登录/非登录交互启动、`clc`、`clear`、lib 前缀全量扫描、交互 shell 环境变量
+- 结果: zle/parameter/regex 与 terminfo 错误全部消失；环境变量与 MPI/PyQUDA 导入正常
+- 未验证项: `/etc/profile.d/rocm-gcc-mpi-default.sh` 为 root 所有，未修改（其 parse error 仍会在非登录交互 zsh 打印一次）
+
+## 变更与产物
+
+- 文件:
+  - `lib/scnq-v20261214/AGENTS.md`（补 zsh/ncurses 修复记录与系统脚本说明）
+  - `lib/scnq-v20261214/env.sh`（conda 重定位记录补 zsh/ncurses 两条）
+- 产物: 本机 conda `zsh 5.9.2`、`ncurses` 重装
+- 未改动范围: `/etc` 系统配置、其他包
+
+## 风险、限制与下一步
+
+- 风险: 系统脚本 `<rocm-gcc-mpi-default.sh:6>` 的 parse error 需管理员修改，或用户级 `~/.zshenv` 设 `setopt no_global_rcs`（会跳过全局 rc，改 shell 启动文件前需用户确认）
+- 阻塞: 无
+- 下一步: 用户重开终端验证 `zsh` 与 `clc`；如需消除系统脚本提示按 AGENTS.md 说明处理
+
+## Agent 全文报告
+
+--- report begin ---
+第二轮修复：用户反馈终端 zsh 与 clc 仍报错。复现后定位两处 conda 迁移环境的前缀残留并修复：
+
+1. conda zsh 5.9.2（PATH 中最先）内嵌 ac9r 的模块与 functions 路径，导致 zle/parameter/regex 模块加载失败、compinit 错误 → `conda install --force-reinstall --copy zsh` 重装，模块路径恢复为本机 `miniforge3/lib/zsh/5.9.2`，交互启动无模块错误。
+2. `clc` 是 oh-my-zsh 的 alias（clear）；conda ncurses 的 libtinfo 内嵌 ac9r terminfo 路径，clear 报 `terminals database is inaccessible` → `conda install --force-reinstall --copy ncurses` 重装，libtinfo 指向本机 terminfo，clear 恢复正常。
+
+验证：zsh 登录/交互启动无模块或 terminfo 错误；交互 shell 中 DTKROOT、CUDA_PATH、nvcc、mpi4py、pyquda 全部正常；lib 目录 .so 的 ac9r 残留扫描 0 命中。
+
+剩余：非登录交互 zsh 仍会打印一次 `/etc/profile.d/rocm-gcc-mpi-default.sh:6: parse error near '|'`。该文件 root 所有，第 6 行是 bash 正则语法（`[[ "$USER" =~ root|ksadmin ]]`），zsh 的 /etc/zshrc 在非登录交互 shell 中 source profile.d 时无法解析；不影响 env.sh 的模块初始化。消除方式：管理员修改系统脚本，或用户级在 `~/.zshenv` 设置 `setopt no_global_rcs`（会跳过全部全局 rc，修改 shell 启动文件需用户确认）。
+--- report end ---

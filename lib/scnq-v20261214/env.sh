@@ -158,6 +158,9 @@ fi
 #   conda install -y --force-reinstall --copy rdma-core=66.0
 #   conda install -y --copy curl
 #   conda install -y --force-reinstall --copy ca-certificates openssl libcurl
+#   conda install -y --force-reinstall --copy zsh ncurses
+#   #   zsh：修复 zle/parameter/regex 模块与 functions 路径（ac9r 前缀）
+#   #   ncurses：修复 clear/terminfo 路径（ac9r 前缀）
 #   # bin/、etc/ 下 88 个文本脚本的 ac9r 前缀批量重定位：
 #   grep -rIl 'ac9rhm6bgh' "$HOME/miniforge3/bin" "$HOME/miniforge3/etc" |
 #     xargs sed -i 's|/work/home/ac9rhm6bgh/miniforge3|'"$HOME"'/miniforge3|g'

@@ -1690,3 +1690,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## scnq-zsh-clear-fix - stage - 2026-12-14 11:56:15 +0800
+- 主任务: scnq zsh/clc 启动错误修复
+- 日志文件: logs/v202612141156.txt
+- 文件大小: 4846 bytes
+- 触发原因: 阶段成果
+- 关键内容: 重装 conda zsh/ncurses 修复模块与 terminfo 前缀，zsh 与 clc 启动恢复正常
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
