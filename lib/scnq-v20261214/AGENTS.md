@@ -8,6 +8,7 @@ SC 集群宿主机（login02，用户 `scnq0utpop`）环境配置 v2026-12-14（
 | `env.sh` | 入库 | 主配置：模块根 `/public/software/modules`、DTK 25.04.2、CUDA 兼容层、OpenSSL 1.1、QUDA/PyQUDA、UCX/MPI 隔离、mamba 初始化 |
 | `_bashrc` | 入库（目录内 `.gitignore` 放行） | 本机 `~/.bashrc` 快照：系统最简版 + `~/.local/bin` PATH，**不含**环境入口 |
 | `_zshrc` | 入库（目录内 `.gitignore` 放行） | 本机 `~/.zshrc` 快照，与 `../_zshrc` 逐字节一致 |
+| `setup.md` | 入库 | 本次重配置的完整经验手册：差异、前缀迁移、MPI/UCX、zsh/ncurses、PyQUDA/PyQCU、Slurm 模板、验证矩阵与排错速查 |
 
 根 `.gitignore` 第 1 节 `*` 默认忽略一切，`_bashrc`/`_zshrc` 无扩展名因此被命中；
 目录内 `.gitignore` 用 `!_bashrc`、`!_zshrc` 重新放行（与 `../ac9r-v20261202/` 同一策略）。
@@ -264,6 +265,9 @@ wheel 0.48）已在 base 环境；本地源码 `$HOME/PyQCU`（0.1.33）是权�
 `torch/kupl/cuda` 三层全部 PASS（cuda 层 `Device 66a1`，overall PASS）；base 的
 torch 2.6.0+cu124（NVIDIA 版）在 DCU 上调用 `torch.cuda` 会经 NVIDIA libcudart 触发
 DTK libcuda 桩 `cuGetProcAddress_v2` 段错误（2026-12-14 实测）。
+
+完整的环境差异、前缀迁移、MPI/UCX、zsh/ncurses、PyQUDA/PyQCU、Slurm 作业模板、
+验证矩阵与排错速查见 [`setup.md`](setup.md)。
 
 ## 验证
 

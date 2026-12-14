@@ -1717,3 +1717,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## scnq-experience - stage - 2026-12-14 17:29:35 +0800
+- 主任务: scnq 重配置经验手册归档
+- 日志文件: logs/v202612141729.txt
+- 文件大小: 2981 bytes
+- 触发原因: 阶段成果
+- 关键内容: 新增 setup.md 完整经验手册（差异/迁移/MPI/zsh/PyQUDA/PyQCU/Slurm/验证/排错）并更新 AGENTS.md
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

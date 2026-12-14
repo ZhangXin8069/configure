@@ -1,0 +1,57 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 17:29:35 +0800
+批次: scnq-experience
+主任务: scnq 重配置经验手册归档
+触发原因: 阶段成果
+摘要: 新增 setup.md 完整经验手册（差异/迁移/MPI/zsh/PyQUDA/PyQCU/Slurm/验证/排错）并更新 AGENTS.md
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — 经验手册编写
+
+- 目标: 将 2026-12-14 scnq 重配置的全部经验写入 `lib/scnq-v20261214/`
+- 命令/操作:
+  - 新增 `setup.md`（249 行）：环境差异表、七个问题域（模块/DTK、CUDA 兼容层、conda 前缀迁移、MPI/UCX、zsh 启动链、PyQUDA、PyQCU）、Slurm 作业模板与排队经验、验证矩阵、排错速查表、已知限制；
+  - `AGENTS.md` 文件表加入 `setup.md`，并在 DCU 实测节末尾链接完整经验手册。
+- 关键输出: 覆盖本轮全部修复与实测证据（88+13 个脚本重定位、6 类包重装、MPI 三条根因、zsh/ncurses、libquda RPATH、PyQCU 离线构建与 selftest、计算节点无外网、DCU 排队）。
+- 退出码: 见验证
+- 证据与判断: 文档分工——`AGENTS.md` 为规则摘要，`setup.md` 为可操作经验手册。
+
+## 验证与证据
+
+- 测试/检查: `form-audit.sh --strict --quiet`、`form-data-tracking-check.sh --quiet`、`git status`
+- 结果: form rc=0、data rc=0；`setup.md` 249 行；`AGENTS.md` 含 2 处 `setup.md` 引用
+- 未验证项: 无
+
+## 变更与产物
+
+- 文件:
+  - `lib/scnq-v20261214/setup.md`（新增）
+  - `lib/scnq-v20261214/AGENTS.md`（文件表与链接更新）
+- 产物: 完整经验手册
+- 未改动范围: `env.sh`、`_bashrc`、`_zshrc`、其他仓库文件
+
+## 风险、限制与下一步
+
+- 风险: 文档需随环境变化同步（新包前缀、分区变化时更新对应节）
+- 阻塞: 无
+- 下一步: 无
+
+## Agent 全文报告
+
+--- report begin ---
+已将本次 scnq 重配置的全部经验写入 `lib/scnq-v20261214/`：
+
+1. 新增 `setup.md`（249 行）作为完整经验手册：
+   - §1 环境差异（SC vs AC9R：模块根、git 模块、登录预置 DTK、DTKROOT、conda 迁移、Slurm 分区）；
+   - §2 七个问题域：模块系统、CUDA 兼容层、conda 前缀迁移（识别/文本重定位/包重装/缓存损坏/venv/遗留）、MPI 与 UCX（三条根因与清理清单）、zsh 启动链（zsh/ncurses/系统 parse error）、PyQUDA（libquda RPATH、单/多进程实测）、PyQCU（离线构建、selftest、venv torch 要求）；
+   - §3 Slurm 模板与资源经验（kshdtest01/kshctest、排队 Priority、日志落点、srun pmix_v3）；
+   - §4 验证矩阵（语法、干净 source、幂等、部署一致性、PyQUDA/PyQCU）；
+   - §5 排错速查表（13 类症状 → 根因 → 修复）；
+   - §6 已知限制与后续。
+2. `AGENTS.md` 文件表加入 `setup.md`，并在 DCU 实测节末尾链接完整经验手册。
+
+验证：form-audit 与 data-tracking 检查均 rc=0。
+--- report end ---
