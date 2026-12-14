@@ -1708,3 +1708,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## scnq-pyqcu-multirank - stage - 2026-12-14 17:11:48 +0800
+- 主任务: PyQCU GPU 后端构建与多进程 PyQUDA 实测
+- 日志文件: logs/v202612141711.txt
+- 文件大小: 4179 bytes
+- 触发原因: 阶段成果
+- 关键内容: srun 2 进程 PyQUDA init 通过；本地源码离线构建 pyqcu 0.1.33，DCU selftest 三层 PASS
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

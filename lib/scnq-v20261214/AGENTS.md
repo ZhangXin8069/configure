@@ -242,6 +242,9 @@ sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 \
 | PyQUDA init | `init([1,1,1,1], backend='torch', backend_target='hip')` 成功（initQuda 10.4 s，rc=0） |
 | PyQCU | kupl `available=true`；cuda 后端 `Cython bridge is not built in this installation` |
 | srun --mpi=pmix_v3 -n 2 | rank 0/1 正常输出，无崩溃（`srun --mpi=list` 支持 pmix_v3/pmi2） |
+| srun + 多进程 PyQUDA | `srun --mpi=pmix_v3 -n 2` 下 grid [2,1,1,1]，P2P 启用（rank0 gpu0 ↔ rank1 gpu1），两 rank `pyquda init OK` + barrier OK（作业 131260464，1:43） |
+| PyQCU 0.1.33 GPU 后端 | 本地源码 `$HOME/PyQCU` 离线构建（`PYQCU_BUILD_BACKEND=dcu`），`cuda` 键 `available=true`（`pyqcu/cuda/qcu.cpython-*.so` + 19.5 MB `libqcu.so`），kupl 同时可用（作业 131262361，9:36） |
+| PyQCU selftest | venv-torch python：torch/kupl/cuda 三层 PASS（cuda 层 Device 66a1），overall PASS（作业 131264791）；base 的 torch 2.6.0+cu124 会在 `cudaGetDeviceCount` 崩溃，勿用 |
 
 **PyQUDA 的 libquda 修复**：`site-packages/pyquda/quda*.so` 的 RPATH 是迁移前 ac9r 的
 `/work/home/ac9rhm6bgh/quda-build/quda-install/lib`，不处理会报
@@ -249,9 +252,18 @@ sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 \
 `$QUDA_PATH/lib` 幂等前置到 `LD_LIBRARY_PATH`（`quda_activate_pyquda` 同样处理），
 重测 `pyquda.init` 成功。
 
-**PyQCU cuda 后端**：当前安装只有 kupl 后端；需要 cuda 后端时在计算节点执行
-`quda_install_pyqcu cuda`（等价 `PYQCU_BUILD_BACKEND=cuda MAKEFLAGS=-j2 pip install
---no-cache-dir pyqcu`）重新构建，本轮未执行。
+**PyQCU 后端（2026-12-14 实测）**：计算节点无外网 DNS（`pypi.org` 解析失败），pip 构建必须
+离线：`PYQCU_BUILD_BACKEND=dcu pip install --no-index --no-build-isolation --no-deps
+--no-cache-dir --force-reinstall ~/PyQCU`。构建依赖（setuptools 84/Cython 3.3.2/numpy 2.2.6/
+wheel 0.48）已在 base 环境；本地源码 `$HOME/PyQCU`（0.1.33）是权威开发源。构建可在 CPU 分区
+（kshctest）完成，不需要 DCU 设备；安装后 `pyqcu/cuda/`（DTK/ROCm 兼容 GPU 后端）与
+`pyqcu/kupl/` 同时 available。`install.sh dcu` 只做 inplace 构建，安装到 site-packages 需用
+`pip install .`（本轮即如此，0.1.19 → 0.1.33）。
+
+**PyQCU 运行时必须用 venv-torch 的 python**：venv 的 DTK torch 2.1.0 下 selftest
+`torch/kupl/cuda` 三层全部 PASS（cuda 层 `Device 66a1`，overall PASS）；base 的
+torch 2.6.0+cu124（NVIDIA 版）在 DCU 上调用 `torch.cuda` 会经 NVIDIA libcudart 触发
+DTK libcuda 桩 `cuGetProcAddress_v2` 段错误（2026-12-14 实测）。
 
 ## 验证
 

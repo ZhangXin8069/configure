@@ -1,0 +1,68 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 17:11:48 +0800
+批次: scnq-pyqcu-multirank
+主任务: PyQCU GPU 后端构建与多进程 PyQUDA 实测
+触发原因: 阶段成果
+摘要: srun 2 进程 PyQUDA init 通过；本地源码离线构建 pyqcu 0.1.33，DCU selftest 三层 PASS
+Git 根目录: /public/home/scnq0utpop/configure
+
+## 关键日志
+
+### S1 — srun 多进程 PyQUDA（作业 131260464）
+
+- 目标: 验证 `srun --mpi=pmix_v3` 下多进程 PyQUDA init
+- 命令/操作: `sbatch --partition=kshdtest01 --nodes=1 --ntasks=2 --cpus-per-task=2 --gres=dcu:2 --time=00:10:00`（节点 j09r1n08）
+- 关键输出: 2 ranks，grid `[2,1,1,1]`，torch+hip；P2P 启用（rank0 gpu0 ↔ rank1 gpu1）；两 rank `pyquda init OK` + barrier OK；QUDA 1.1.0 gfx906
+- 退出码: COMPLETED（1:43）
+- 证据与判断: 多进程 PyQUDA 在 srun+PMIx 下可用。
+
+### S2 — PyQCU GPU 后端构建（作业 131262361）
+
+- 目标: 构建 PyQCU GPU 后端（本地源码，离线）
+- 命令/操作:
+  - 首次 `pip install pyqcu` 失败：计算节点无外网 DNS（`pypi.org` 解析失败）；
+  - 改用本地源码 `$HOME/PyQCU`（0.1.33）：`PYQCU_BUILD_BACKEND=dcu pip install --no-index --no-build-isolation --no-deps --no-cache-dir --force-reinstall .`（kshctest CPU 分区，8 CPU）
+- 关键输出: `Successfully installed pyqcu-0.1.33`；`--json` 显示 kupl 与 cuda 后端均 `available=true`（`pyqcu/cuda/libqcu.so` 19.5 MB）
+- 退出码: COMPLETED（9:36）
+- 证据与判断: 构建成功；计算节点无外网，pip 必须 `--no-index --no-deps`。
+
+### S3 — PyQCU selftest（作业 131263623 / 131264791）
+
+- 目标: 在 DCU 节点验证 pyqcu GPU 后端运行
+- 命令/操作:
+  - base python（torch 2.6.0+cu124）运行 selftest：`libcudart.so.12(cudaGetDeviceCount)` → DTK `libcuda.so.1(cuGetProcAddress_v2)` 段错误；
+  - 改用 venv-torch python（DTK torch 2.1.0）重测。
+- 关键输出: `pyqcu 0.1.33 self-test`：torch PASS（72 iter，residual 1.587e-06）、kupl PASS（17 iter，2.501e-07）、cuda PASS（residual 7.663e-07，Device 66a1）；`overall: PASS`
+- 退出码: COMPLETED
+- 证据与判断: PyQCU GPU 后端在 DCU 上可用；运行时必须用 venv-torch python。
+
+## 验证与证据
+
+- 测试/检查: 3 个 Slurm 作业（多进程 PyQUDA、PyQCU 构建、selftest）、`--json` 后端可用性、`--selftest` 三层结果
+- 结果: 全部通过（多进程 PyQUDA init、pyqcu 0.1.33 cuda/kupl 后端、selftest overall PASS）
+- 未验证项: 无（本轮三项均完成）
+
+## 变更与产物
+
+- 文件: `lib/scnq-v20261214/AGENTS.md`（DCU 实测表补 3 行；PyQCU 后端构建与运行时说明）
+- 产物: pyqcu 0.1.33 安装到 base site-packages（`pyqcu/cuda/` 与 `pyqcu/kupl/`）；作业日志在 `data/tmp/`（临时，不入库）
+- 未改动范围: 用户 PyQCU 源码（仅构建产物）、根 env.sh
+
+## 风险、限制与下一步
+
+- 风险: pyqcu 的 cuda 层依赖 DTK CUDA 兼容层；base 的 torch 2.6.0+cu124 勿在 DCU 上调用 torch.cuda
+- 阻塞: 无
+- 下一步: 无（三项全部完成）
+
+## Agent 全文报告
+
+--- report begin ---
+三项后续全部完成：
+
+1. **srun 多进程 PyQUDA**：`srun --mpi=pmix_v3 -n 2` 下 grid [2,1,1,1]，P2P 启用（rank0 gpu0 ↔ rank1 gpu1），两个 rank 均 `pyquda init OK` + barrier OK，作业 COMPLETED（1:43）。
+2. **PyQCU GPU 后端**：计算节点无外网 DNS，pip 改用本地源码 `$HOME/PyQCU`（0.1.33）离线构建：`PYQCU_BUILD_BACKEND=dcu pip install --no-index --no-build-isolation --no-deps --force-reinstall .`，成功安装 0.1.33；`--json` 显示 kupl 与 cuda 后端均 available=true（cuda 库 19.5 MB）。
+3. **DCU 节点验证**：base python 的 torch 2.6.0+cu124 在 `cudaGetDeviceCount` 崩溃（NVIDIA libcudart 与 DTK libcuda 桩冲突）；改用 venv-torch 的 DTK torch 2.1.0 后 selftest 三层全部 PASS（torch/kupl/cuda，cuda 层 Device 66a1），overall PASS。
+
+文档已更新：DCU 实测表补 3 行；PyQCU 构建方式（离线参数、本地源码、CPU 分区可编译）与运行时要求（必须 venv-torch python）写入 AGENTS.md。
+--- report end ---
