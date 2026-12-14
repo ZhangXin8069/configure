@@ -264,6 +264,41 @@ sbatch --partition=kshcnormal --nodes=1 --ntasks=1 --cpus-per-task=8 \
 - `srun --mpi=list` 与 `mpirun` 均可用；PyQUDA 多进程用 `mpirun -n <N>`（HPC-X）。
 - 登录节点只做 import 级验证；`pyquda.init()` / `torch.cuda` 必须在计算节点运行。
 
+### 5.1 多进程与 P2P（2026-12-14 实测）
+
+作业 131287802（`kshdnormal`，1 节点 2 DCU，`mpirun -n 2 --oversubscribe`）：
+grid `[2,1,1,1]`，rank 0→GPU0、rank 1→GPU1；QUDA 日志确认双向 P2P：
+
+```text
+Enabling peer-to-peer copy engine and direct load/store access
+Peer-to-peer enabled for rank 0 (gpu=0) with neighbor 1 (gpu=1) dir=0, dim=0
+Peer-to-peer enabled for rank 1 (gpu=1) with neighbor 0 (gpu=0) dir=0, dim=0
+Peer-to-peer enabled for rank 1 (gpu=1) with neighbor 0 (gpu=0) dir=1, dim=0
+Peer-to-peer enabled for rank 0 (gpu=0) with neighbor 1 (gpu=1) dir=1, dim=0
+```
+
+两 rank 的恒等 gauge Wilson invert 均成功（各 41.6 s），`MPIRUN_RC=0`。
+作业脚本模板：`data/tmp/pyquda-mpi.sh`（作业区临时文件，不入库）。
+
+### 5.2 真实算例（生产 clover 作用量，2026-12-14 实测）
+
+作业 131288067（`kshdnormal`，1 节点 2 DCU，`mpirun -n 2 --oversubscribe`，
+grid `[2,1,1,1]`）：
+
+- ensemble：`Inform_clover_U(-1)` = `beta6.20_mu-0.2770_ms-0.2400_L12x32`，
+  12³×32；gauge 文件 `.../cfg_10000.lime`（31 MB）。
+- `pyquda_utils.io.readQIOGauge` 按子格 MPI 读取（每 rank 6×12×12×32），
+  SciDAC checksum 用全局坐标核算，两 rank 均通过。
+- 生产 clover Dirac：`mq=-0.2770`、`tol=1e-7`、`maxiter=1000`、`xi_0=nu=1`、
+  `coeff_r=coeff_t=vI0^-3`（`vI0=0.951479`）；12³ 下 multigrid 的示例块
+  `[[4,6,2,6],[6,4,6,3]]` 不能整除，故 `multigrid=None`。
+- 结果：两 rank gauge load 11.0 s，clover invert 18.9 s，`MPIRUN_RC=0`；
+  P2P 双向启用；启动时从 tuning 缓存 **Loaded 91 sets**（跨作业复用）。
+
+说明：示例原配置 `ens=1` 为 24³×72 + multigrid；本测用最小 ensemble `-1`
+验证“真实 gauge I/O → 生产 clover 作用量 → 分布式 invert”全链路，
+未跑完整 contraction（示例 `t_srce` 类型 bug 见 §3.7）。
+
 ## 6. 验证矩阵
 
 ```bash
@@ -302,6 +337,8 @@ python -c 'import pyquda, pyquda_utils, cupy, mpi4py; print(pyquda.__version__)'
 | zsh Tab 补全（login07/login10 伪终端实测） | `cd kunshan-v<TAB>` → `kunshan-v20261214/`；无 `function definition file not found` |
 | DCU 冒烟作业（`kshdnormal`，1 卡，作业 131284860） | COMPLETED，exit 0，47 s；`pyquda.init` OK（wall 35.7 s，QUDA init 9.16 s），`PY_RC=0` |
 | tuning 缓存作业（1 卡，作业 131286365） | 首轮调优写入 41 组参数（31.2 s）；次轮 `Loaded 41 sets` 复用（17.8 s），`rc=0` |
+| 多进程/P2P（2 卡，作业 131287802） | 2 rank，grid `[2,1,1,1]`，GPU0/GPU1，双向 P2P 启用，invert 41.6 s，`MPIRUN_RC=0` |
+| 真实算例（2 卡，作业 131288067） | L12x32 真实 gauge（31 MB）按子格读取；生产 clover invert 18.9 s；载入 91 组 tuning；`MPIRUN_RC=0` |
 
 DCU 冒烟作业脚本（`data/tmp/pyquda-smoke.sh`）：
 
@@ -378,8 +415,9 @@ Loaded 41 sets of cached parameters from .../tunecache.tsv
 
 - PyQUDA 解释器复用 `huzhch_p` 的只读 venv，对方重建/删除即失效；长期方案是按
   `env.sh` 末尾记录自建 `~/.venv-pyquda`（`pyvenv.sh` 配方，需 QUDA_PATH）。
-- `pyquda.init()` 已于 2026-12-14 在 `kshdnormal`（作业 131284860）实测通过；
-  多进程 `mpirun -n N`、P2P 与真实算例仍需按项目单独实测。
+- `pyquda.init()`、2 rank `mpirun`/P2P 与真实 gauge（L12x32，生产 clover 作用量）
+  已于 2026-12-14 实测通过；示例原配置的 24³×72 + multigrid、完整 contraction
+  与多节点作业仍需按项目单独实测。
 - PyQCU（python3.8）与 PyQUDA venv（python3.9）不能共用解释器；需要 PyQCU 时
   `pyquda_use_torch` 切到 3.8（或显式 3.8 python）。
 - 计算节点若出现新的 UCX/IB 设备名告警，按 `UCX_NET_DEVICES` 调整，不改默认。

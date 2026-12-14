@@ -112,6 +112,17 @@ _main_complete:173: _ignored: function definition file not found
 `/usr/share/zsh/$ZSH_VERSION/functions` 与 `/usr/share/zsh/site-functions`。
 已加载的旧会话执行 `exec zsh` 或 `source ~/.zshrc` 即可恢复。
 
+### 多进程与 P2P（2026-12-14 实测）
+
+作业 131287802（1 节点 2 DCU，`mpirun -n 2 --oversubscribe`，grid `[2,1,1,1]`）：
+rank 0/1 分别使用 GPU0/GPU1，QUDA 日志确认双向 P2P（`Peer-to-peer enabled ...
+dir=0/1`），两 rank 恒等 gauge Wilson invert 均成功（41.6 s），`MPIRUN_RC=0`。
+
+真实算例（作业 131288067，2 DCU）：`Inform_clover_U(-1)` = L12x32 真实 gauge
+（31 MB）按子格 MPI 读取（每 rank 6×12×12×32），生产 clover 作用量
+（`mq=-0.2770`、`coeff=vI0^-3`）分布式 invert 18.9 s，`MPIRUN_RC=0`；
+启动时从 tuning 缓存载入 91 组参数。完整细节见 `setup.md` §5.2。
+
 ## Slurm（kshdnormal / kshcnormal）
 
 | 分区 | 资源 | 用途 |

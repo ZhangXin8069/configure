@@ -1,0 +1,50 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-14 20:43:33 +0800
+批次: 2026-12-14
+主任务: 昆山 PyQUDA 多进程/P2P 与真实算例补测
+触发原因: 阶段成果
+摘要: 2 rank P2P + 真实 clover invert
+Git 根目录: /public/home/sunpeng_1/configure
+
+## 关键日志
+### S1 — 2 rank mpirun 与 P2P
+- 目标: 验证 PyQUDA 多进程初始化、GPU 分配与双向 P2P
+- 命令/操作: 作业 131287802，kshdnormal 1 节点 2 DCU，`mpirun -n 2 --oversubscribe`，grid [2,1,1,1]，恒等 gauge Wilson invert
+- 关键输出: `[rank 0/2] grid=[2,1,1,1] device=0`、`[rank 1/2] ... device=1`；QUDA 输出 `Peer-to-peer enabled for rank 0/1 ... dir=0/1`；两 rank invert OK 41.6 s
+- 退出码: 0（MPIRUN_RC=0）
+- 证据与判断: 多进程、设备分配与 P2P 均正常
+
+### S2 — 真实 gauge 生产 clover 算例
+- 目标: 用项目真实配置跑生产 clover 作用量的分布式 invert
+- 命令/操作: 作业 131288067，2 DCU，`mpirun -n 2`，`Inform_clover_U(-1)`（L12x32），读取 cfg_10000.lime，`core.getDirac(..., coeff=vI0^-3)`，point source invert
+- 关键输出: 两 rank gauge load 11.0 s（local 6×12×12×32）；clover invert 18.9 s；`Loaded 91 sets` tuning 缓存；P2P 启用
+- 退出码: 0（MPIRUN_RC=0）
+- 证据与判断: 真实 gauge I/O、生产作用量与分布式 invert 全链路通过
+
+## 验证与证据
+- 测试/检查: 作业 131287802/131288067 日志与 sacct；P2P 显式日志；点源全局坐标逻辑核对
+- 结果: 两项作业均 COMPLETED，exit 0；tuning 缓存跨作业复用 91 组
+- 未验证项: 示例原配置 24³×72 + multigrid、完整 contraction、多节点
+
+## 变更与产物
+- 文件: `lib/kunshan-v20261214/setup.md`（§5.1/§5.2、验证表、限制）、`AGENTS.md`（多进程与真实算例实测）
+- 产物: 作业日志与脚本在 `data/tmp/`（不入库）
+- 未改动范围: 生产代码与其他配置
+
+## 风险、限制与下一步
+- 风险: 多节点与完整 C2 contraction 未测；示例 t_srce bug 与 LatticeInfo 导入差异需适配
+- 阻塞: 无
+- 下一步: 按项目规模跑 24³×72 + multigrid 与完整 contraction
+
+## 用户输入指令
+1. 进一步进行"多进程 mpirun/P2P 与真实算例仍需按项目实测"
+
+## Agent 全文报告
+--- report begin ---
+✓ PyQUDA 多进程/P2P 与真实算例补测完成
+
+- 多进程/P2P（作业 131287802）：2 rank、grid [2,1,1,1]、GPU0/GPU1；QUDA 日志确认双向 P2P（dir=0/1）；两 rank invert 41.6 s，MPIRUN_RC=0。
+- 真实算例（作业 131288067）：L12x32 真实 gauge（31 MB）按子格读取（每 rank 6×12×12×32）；生产 clover 作用量（mq=-0.2770，coeff=vI0^-3）分布式 invert 18.9 s；载入 91 组 tuning 缓存；MPIRUN_RC=0。
+- 文档已回填 setup.md §5.1/§5.2 与 AGENTS.md；未测项为示例原配置 24³×72+multigrid、完整 contraction 与多节点。
+--- report end ---

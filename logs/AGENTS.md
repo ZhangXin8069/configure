@@ -1744,3 +1744,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## 2026-12-14 - stage - 2026-12-14 20:43:33 +0800
+- 主任务: 昆山 PyQUDA 多进程/P2P 与真实算例补测
+- 日志文件: logs/v202612142043.txt
+- 文件大小: 2905 bytes
+- 触发原因: 阶段成果
+- 关键内容: 2 rank P2P + 真实 clover invert
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
