@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-27 13:17:52 +0800
+批次: dev79
+主任务: dev79 打标与推送（screen 经验吸收与十轮巡查修复）
+触发原因: 阶段成果
+摘要: dev79 tag + push；目标 b36a8e21；远程分支/标签对象一致
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 十轮巡查后打标与推送
+- 目标: 为 screen 经验吸收、全库巡查修复与十轮巡查交付创建开发快照标签并同步远程。
+- 命令/操作: `tag-baseline.sh --latest`（基线 dev78）；`tag-chain.sh --check --remote origin`；`git fetch --prune origin`；`git merge-base --is-ancestor origin/main HEAD`；`git push origin main`；`git tag -a dev79 -m "follow dev78, ...; [claude code]."`；`git push origin dev79`；`git ls-remote origin refs/heads/main refs/tags/dev79 'refs/tags/dev79^{}'`。
+- 关键输出: 基线 dev78；任务提交 `b36a8e21`（13 文件，+617/-101）；标签对象 `6c317daa72e69b108111a70543d4e78b57dcb7b6`，peeled commit `b36a8e21a340b3ffc695350178b969f257173566`；远程 `refs/heads/main`、`refs/tags/dev79` 与 peeled 对象全部一致；日志 `logs/v2026122713.txt` 已归档。
+- 退出码: 0
+- 证据与判断: `origin/main` 为 HEAD 祖先可 fast-forward；分支与标签同步完成；既有 `tag-chain.sh --check` 报告 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签。
+
+## 验证与证据
+- 测试/检查: `tag-baseline.sh --latest`、`tag-chain.sh --check --remote origin`、`git fetch`、`merge-base --is-ancestor`、`git ls-remote`、form-audit、form-snapshot-verify、configure-check、form-data-tracking、git diff --check、密钥扫描
+- 结果: 任务提交与 dev79 标签已推送，远程对象一致；全仓门禁通过（既有 vendored 链接与既有标签历史问题未改动）
+- 未验证项: `bin/grm-ignore.test.sh` 因环境缺 `git-filter-repo` 未执行完整历史重写测试
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本阶段日志
+- 产物: 注释标签 `dev79`（指向 `b36a8e21`）
+- 未改动范围: 代码、配置与既有已推送标签
+
+## 用户输入指令
+继续检查本库所有可能存在问题的部分,并将{~/PyQSW/skill/pyqsw-env-switp]中的screen经验吸收到本库的skills/screen,最后巡查十轮后push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev79 已创建并推送（finished）
+
+- 类型/编号: dev79（dev 开发快照，tagger 时间基线 dev78）
+- 标签消息: follow dev78, 1. 修复 Git -t 目标临时映射覆盖 pushurl/.gitmodules、Gitee 地址残留与子模块参数解析; 2. 吸收 PyQSW screen 经验到 skills/screen，加固保活脚本完整目标/Attached/无效字节清洗/信号退出/跨平台兼容并新增离线回归; 3. 巡查修复 agent-dispatch、config、tag 脚本信号 trap 退出语义、tui-watch 重试测试预算与技能索引遗漏; 4. 完成十轮巡查、全量回归与日志归档; [claude code].
+- 目标提交: b36a8e21（任务提交，origin/main 已同步）
+- 验证: 远程 `refs/tags/dev79` 对象与 peeled commit 均与本地一致；标签对象 `6c317daa72e69b108111a70543d4e78b57dcb7b6`
+- 备注: `tag-chain.sh --check --remote origin` 仍报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签；`grm-ignore.test.sh` 依赖本机未安装的 `git-filter-repo`
+--- report end ---
