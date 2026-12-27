@@ -153,7 +153,10 @@ _cleanup() {
     rm -rf -- "${_tmp}" 2>/dev/null || true
     return "${_rc}"
 }
-trap '_cleanup' EXIT HUP INT TERM
+trap '_cleanup' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 _combined="${_tmp}/combined.log"
 _result_file="${_tmp}/result.txt"

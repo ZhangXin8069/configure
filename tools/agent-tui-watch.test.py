@@ -445,7 +445,8 @@ class TuiWatchTests(unittest.TestCase):
                     cwd,
                     child,
                     root / "watch.log",
-                    max_runtime=0.8,
+                    # 与重试次数用例一致：状态 helper 子进程启动开销需纳入预算。
+                    max_runtime=2.5,
                     grace=0.05,
                     recovery=recovery,
                     recovered=recovered,
@@ -488,7 +489,9 @@ class TuiWatchTests(unittest.TestCase):
                     cwd,
                     child,
                     root / "watch.log",
-                    max_runtime=0.7,
+                    # 每次状态探测会启动 Python helper，慢盘/高负载下单次可达数百毫秒；
+                    # 给重试窗口留足时间，避免 0.7s 预算下只能观测到一次尝试而假失败。
+                    max_runtime=2.5,
                     grace=0.05,
                     recovery=recovery,
                     recovered=recovered,

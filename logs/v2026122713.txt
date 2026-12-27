@@ -1,0 +1,90 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-27 13:16:53 +0800
+批次: screen-audit
+主任务: 继续检查本库潜在问题，将 PyQSW 的 screen 经验吸收到 skills/screen，并完成十轮巡查
+触发原因: 任务完成
+摘要: 吸收 screen 经验并加固保活脚本/文档；全库巡查修复信号 trap、tui-watch 测试预算、技能索引遗漏等问题；十轮巡查与 43/44 shell、8/8 Python 测试及全部门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 吸收 PyQSW screen 经验
+- 目标: 将用户指定路径（实际位于 `~/PyQSW/skills/pyqsw-env-switp`，用户写作 `~/PyQSW/skill/...`）中的 screen 实战经验吸收到本库 `skills/screen`。
+- 命令/操作: 检索源 `SKILL.md`、`AGENTS.md`、`references/environment-facts.md` 的 screen/保活/gate/环境/SSH 记录；更新 `skills/screen/SKILL.md`、`skills/screen/AGENTS.md`、`skills/screen/scripts/screen-keepalive.sh`，新增离线回归 `skills/screen/scripts/screen-keepalive.test.sh`；同步 `skills/AGENTS.md` 与根 `AGENTS.md`。
+- 关键输出: 吸收完整 `<pid>.<名称>`（`SCREEN_TARGET`）防同名歧义；闸门只接受 `$`/`#`/`%` 并拒绝 `>` 续行；`LC_ALL=C` 清洗 hardcopy 无效字节；`>`/交互别名/长编译/无效字节的清除方案；保活脚本完整目标解析、Attached 检查、失败码、flock 缺失 fail-fast、GNU/BSD stat 兼容、状态文件落 `data/tmp/screen-keepalive/<target>.*`；长驻 shell 环境残留清理与 wrapper/子 shell 重建（含 `setenv-All-SACA` 等示例）；gzip+base64 分块上传与校验；SSH `Connection reset` 回落本地 shell 不自动重连/不重试旧凭据、重连后重载环境。
+- 退出码: 文档/脚本更新命令成功
+- 证据与判断: 源经验逐项映射到 SKILL 原则、Step 1–7、错误处理、已知坑与交付前自检；SKILL 497 行（<500 分级披露），保活脚本离线测试与真实 screen 格式冒烟通过。
+
+### S2 — 全库巡查发现与修复
+- 目标: 检查本库潜在缺陷并修复已验证的问题。
+- 命令/操作: 运行全仓 `bash -n`、`py_compile`、JSON 校验、44 个 shell 测试、8 个 Python 测试、Markdown 链接审计、技能表/根索引一致性检查、form/snapshot/configure-check/data-tracking 门禁、密钥扫描；审查信号 trap、screen 保活脚本与测试预算。
+- 关键输出/修复:
+  1. `skills/screen/scripts/screen-keepalive.sh`: 原 trap `cleanup EXIT HUP INT TERM` 在 TERM 后返回继续运行导致超时挂起，改为 EXIT cleanup + 129/130/143 信号退出；解析真实 `screen -ls` 的制表符/CR 格式；增加 Attached 检查与完整目标解析、`>` 拒绝、无效字节清洗、GNU/macOS stat 兼容、flock 缺失 exit 69；补充 macOS stat fallback 与 lock busy 回归。
+  2. 同类生产脚本信号 trap 缺陷修复：`bin/agent-dispatch.sh`、`lib/_command-code/config.sh`、`skills/tag/tag-chain.sh`、`skills/tag/tag-baseline.sh` 改为 EXIT trap + 信号 exit。
+  3. `tools/agent-tui-watch.test.py`: 两个重试次数测试原 0.7/0.8s 预算在状态 helper Python 子进程启动开销下偶发只观测到 1 次尝试（1 < 2）假失败；调整为 2.5s 后单测与全套 3 次重复稳定通过。
+  4. 技能索引/文档：根 `AGENTS.md` 技能列表补入遗漏的 `screen`；`skills/AGENTS.md` 同步 screen 技能表行、互鉴表行和保活回归参考条目；`skills/screen/SKILL.md` 修正状态目录无 Git 时 fallback 到 pwd、补充会话名/PID 变化重解析说明与触发描述。
+- 退出码: 修复与文档更新命令成功
+- 证据与判断: 上述缺陷均由实际失败/代码审查复现，修复后定向测试通过；既有 `grm-ignore.test.sh` 依赖环境未安装 `git-filter-repo`，不伪装为通过。
+
+### S3 — 巡查十轮记录
+- R1 吸收完整性: 源 screen 经验 14 类要点全部落入 SKILL/AGENTS/脚本；SKILL <500 行；技能表 35/35 与根列表一致。
+- R2 保活脚本回归: 离线测试 3 次通过；真实 `screen -ls` 制表符/CR 格式 smoke 通过；真实 detached 会话 gate rc=5；TERM 后 pidfile 清理且无残留进程。
+- R3 全仓静态检查: 280 个非 vendored shell 脚本 `bash -n` 0 失败；Python `py_compile` 0 失败；JSON 校验 0 失败；新脚本无 Bash 4+ 专属语法。
+- R4 Shell 回归全量: 44 个测试 43 通过、1 个环境依赖失败（`bin/grm-ignore.test.sh` 缺 `git-filter-repo`）；`bin/agent.test.sh` 在 420s 预算下 118 PASS 通过。
+- R5 Python 回归: `tools/*.test.py` 8 个测试文件全部通过（含 `agent-tui-watch` 10 测试；另重复 3 次稳定）。
+- R6 仓库门禁: form-audit、form-snapshot-verify、tools/configure-check.sh、form-data-tracking-check.sh、`git diff --check` 全部通过（configure-check 仅既有 plugins 索引 WARN）。
+- R7 文档/索引: Markdown 本地链接 152 个 0 断链（排除 vendored oh-my-zsh 既有链接）；skills 目录 35=表 35=根索引 35；screen 互鉴/参考条目存在。
+- R8 Git/安全: `git fetch` 后 `origin/main` 是 HEAD 祖先可 fast-forward；`tag-chain.sh --check` 仅报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差（未改写已推送标签）；工作树改动密钥扫描 0 命中；新脚本权限 755、LF 无冲突标记。
+- R9 边界/兼容: screen 拒绝 `>`、Detached、裸名歧义、无效字节、macOS stat、lock busy、参数校验全部有回归；生产脚本信号退出语义修复；真实 screen 冒烟通过。
+- R10 最终复核: 审阅全部 diff（11 个改动文件 + 1 个新测试）、重新运行受影响测试与仓库门禁、确认无临时/敏感/超限文件后进入日志提交与 `push~tag` 交付（dev79 标签操作另见随后阶段日志）。
+- 退出码: 全部检查命令完成
+- 证据与判断: 十轮均有实际命令输出支撑；未验证/环境限制项明确列出。
+
+### S4 — 文件与验证汇总
+- 目标: 确认交付范围、格式与安全边界。
+- 命令/操作: `git diff --check`、`form-audit --strict --quiet`、`form-snapshot-verify --quiet`、`tools/configure-check.sh`、`form-data-tracking-check.sh --root . --quiet`、`git ls-files -- data`、密钥值扫描。
+- 关键输出: 所有门禁 exit=0；`git ls-files -- data` 仅 `.gitignore`、`AGENTS.md`、`README.md`；改动/新增文件密钥命中 0。
+- 退出码: 0
+- 证据与判断: 改动仅涉及 screen 技能、相关生产脚本信号处理、测试与索引文档，无运行时密钥/数据文件。
+
+## 验证与证据
+- 测试/检查: 44 个 shell 测试全量（43 PASS + `grm-ignore.test.sh` 环境依赖 FAIL）、8 个 Python 测试文件、screen-keepalive 离线测试 3×、真实 screen detached smoke、全仓 `bash -n`/`py_compile`/JSON、Markdown 链接审计、技能表/根索引一致、form-audit、form-snapshot-verify、configure-check、form-data-tracking、密钥扫描、git diff --check
+- 结果: 上述除 `grm-ignore.test.sh` 缺少 `git-filter-repo` 外全部通过；`bin/agent.test.sh` 单独 118 PASS；无新增失败
+- 未验证项: `grm-ignore.test.sh` 完整历史重写（环境缺 `git-filter-repo`）；`lib/_clash/setup.sh --check` 缺少已解压子目录（外部组件未解压，非本次改动）；vendored `lib/_oh-my-zsh` 的 zsh 文件与文档化的 DeepSeek 环境模板不作为 bash 语法检查失败项
+
+## 变更与产物
+- 文件: `AGENTS.md`、`skills/AGENTS.md`、`skills/screen/AGENTS.md`、`skills/screen/SKILL.md`、`skills/screen/scripts/screen-keepalive.sh`、`skills/screen/scripts/screen-keepalive.test.sh`（新增）、`bin/agent-dispatch.sh`、`lib/_command-code/config.sh`、`skills/tag/tag-chain.sh`、`skills/tag/tag-baseline.sh`、`tools/agent-tui-watch.test.py`、日志与 `logs/AGENTS.md`
+- 产物: 本日志；随后登记 dev79 标签阶段日志
+- 未改动范围: 未修改用户 env-key、CLIProxyAPI/natapp 配置、外部组件子目录、已推送标签历史；未执行 force push 或标签改写
+
+## 风险、限制与下一步
+- 风险: `grm-ignore.test.sh` 在无 `git-filter-repo` 环境仍会明确失败；需要历史重写前应先安装依赖并复核。
+- 阻塞: 无
+- 下一步: 按本库 `push~tag` 约定提交、推送分支并创建/推送下一个非破坏性开发标签。
+
+## 用户输入指令
+- "继续检查本库所有可能存在问题的部分,并将{~/PyQSW/skill/pyqsw-env-switp]中的screen经验吸收到本库的skills/screen,最后巡查十轮后push~tag"
+
+## Agent 全文报告
+--- report begin ---
+任务完成（finished，后续 push~tag 以仓库实际提交/标签记录为准）
+
+改动内容
+- 将源 `~/PyQSW/skills/pyqsw-env-switp` 的 screen 实战经验完整吸收到 `skills/screen`：完整 `<pid>.<名称>` 标识、只接受 `$`/`#`/`%` 且拒绝 `>` 的闸门、`LC_ALL=C` 无效字节清洗、`top`/`>`/交互别名/`clear` 恢复、保活完整目标与 flock/stat 兼容、状态目录、长驻 shell 环境隔离与 wrapper/子 shell 重建、gzip+base64 分块上传、SSH 重连环境/凭据边界。
+- 加固 `screen-keepalive.sh`：真实 `screen -ls` 制表符/CR 解析、Attached 检查（rc=5）、裸名歧义拒绝（rc=3）、`>` 拒绝、TERM/INT/HUP 退出修复、flock 缺失 exit 69、macOS `stat -f %m` 兼容、pidfile 清理。
+- 新增 `screen-keepalive.test.sh`（伪 screen 覆盖 prompt、`>`、无效字节、Detached、歧义、macOS stat、lock busy、参数校验）。
+- 巡查修复：`bin/agent-dispatch.sh`、`lib/_command-code/config.sh`、`skills/tag/tag-chain.sh`、`skills/tag/tag-baseline.sh` 的信号 trap 退出语义；`tools/agent-tui-watch.test.py` 两个重试测试预算从 0.7/0.8s 调至 2.5s 消除慢速状态 helper 导致的假失败。
+- 文档索引：根 `AGENTS.md` 补入 screen；`skills/AGENTS.md` 更新 screen 技能表、互鉴表与回归参考条目；修正 screen 状态目录无 Git fallback 与会话重解析说明。
+
+推理依据
+- 源经验来自 `pyqsw-env-switp` 中 2026-12-23 至 2026-12-27 的真实 screen 会话/保活/环境/SSH 记录；保留通用规则、去掉具体凭据与环境私密值。
+- 巡查发现的失败均由测试或实际输出复现：screen 脚本在 TERM 下挂起、真实 `screen -ls` 格式解析失败、tui-watch 重试测试 1 次尝试假失败、根技能列表遗漏 screen 等。
+
+验证结果
+- 44 个 shell 测试全量：43 通过；仅 `grm-ignore.test.sh` 因环境缺 `git-filter-repo` 失败；`bin/agent.test.sh` 在 420s 下 118 PASS。
+- 8 个 Python 测试文件全部通过；`agent-tui-watch.test.py` 连续 3 次通过；screen 保活离线测试 3 次通过，真实 detached screen smoke 与 TERM 清理通过。
+- 280 个非 vendored shell 脚本 `bash -n` 0 失败；Python `py_compile`、JSON、form-audit、form-snapshot-verify、configure-check、form-data-tracking、`git diff --check`、密钥扫描均通过。
+
+后续步骤
+- 按 `push~tag` 约定提交并推送 `dev79`（follow dev78）；既有 `tag-chain.sh` 报告的 `bug2`/`dev76` 历史问题不在本次自动改写范围。
+--- report end ---

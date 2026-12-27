@@ -30,6 +30,7 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 - `monitor/templates/monitor_command.md`：`monitor_command` 参数、预算关系、通用模板与停止方式。
 - `monitor/scripts/poll_jobs.sh`、`monitor/scripts/wait_all_jobs.sh`、`monitor/scripts/watch_job.sh`：djob 适配器只读脚本模板（示例，不代为执行）。
 - `monitor/scripts/monitor-scripts.test.sh`：上述 djob 适配器脚本的离线回归入口（伪 `ssh`，覆盖参数校验、哨兵、排除过滤、SSH 失败、超时封顶与 `STOPPED` 挂起语义）。
+- `screen/scripts/screen-keepalive.test.sh`：screen 保活脚本离线回归（伪 `screen`，覆盖完整目标解析、Detached、二级提示符 `>`、无效字节清洗与参数校验）。
 
 ## 技能执行公共契约（低 token 版）
 
@@ -156,6 +157,7 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 | `up` | 强制首步刷新网络参考源（canonical URL、排序参数、回退入口、最近验证、待复核）；四树基线（skills/tools/hooks/plugins）；GitHub/Gitee/GitLab/Codeberg 多源与 star 热榜 + awesome-opencode 生态清单；API→网页重试降级；候选固定 ref/许可证/哈希/测试/决策留痕；差距分析；插件推荐与一键安装器（按 harness 分支 Codex/opencode，manifest、marketplace、profile、dry-run、幂等验证）；单轮证据约束自我进化；三查与双目录同步 | agent 配置库的持续更新；对照多平台最佳实践与热榜候选；安全登记和安装外部插件；把可复现经验写回 up |
 | `monitor` | 只读观测层：一个目标一个观察者（起前查重、换班先停旧的）、哨兵必须是“可判定的空”（排除 `qcu_opt_base` 这类长期 PENDING 的无关作业）、monitor 退出码与目标状态分离、用 `shell_output` 的 `wait` 三态替代循环轮询、check due 只是提醒不含输出、按作业 ID 或 `-J` JSON 匹配以规避截断名 | 长任务/调度器作业/数据进度的等待与健康观察；监控换班与重复 monitor 清理；任何“等外部进程结束再继续”的场景 |
 | `absorb` | Git 新增外来内容全量清单（提交/暂存/未跟踪/gitlink/符号链接）；provenance/license 硬门槛；缺陷与正向价值双栏分析；keep/adapt/reference-only/reject 吸收矩阵；隔离测试、适配回归与证据化优化 | vendored/third-party 导入、外部 skill 或算法吸收、安全合并与拒收闭环 |
+| `screen` | 会话级默认环境与三道注入闸门；完整 `<pid>.<名称>` 防同名歧义；`LC_ALL=C` 清洗 hardcopy、拒绝 `>` 续行；保活脚本目标全名/flock/可移植 mtime；长驻 shell 环境隔离与 wrapper 重建；本地读远程跑与工作集指纹 | 交互终端/远程会话接管、长驻 shell 环境残留排查、防止误注入的自动化 |
 
 ## 技能
 
@@ -195,4 +197,4 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 | `go-on` | 继续上次任务：多源汇聚输入清单、Git 改动、项目约定与原生会话；确认任务后优先原生继续，备选手动重建；孤儿进程分类处置，信息补查最多 3 轮 |
 | `follow-up` | 先压缩再分发，行动项可执行、状态与动作分离、跨会话可续；适用于周报、交接、复盘和行动项清单 |
 | `monitor` | 通用长任务与外部目标监控：本地进程、后台命令、调度器作业、服务/HTTP、CI、数据产出与远端命令的只读观测；先选工具（`monitor_command`/`shell_command` 后台/`cron_create`/`shell_output` wait）再定有界预算（interval、`checkAfterMs`、`maxDurationMs`、哨兵）→ 到期增量读（`wait` 的 `none/output/exit` 三态与 offset 续读）→ 判定（active/终止态/挂起原因）→ 停止与交接；`adapters.md` 定义通用探针契约，`djob.md` 只是调度器适配器示例，另给出 all-targets/single-target/数据进度模板、djob 只读脚本模板及离线回归；不提交、不取消、不写数据树，输出按不可信数据处理 |
-| `screen` | screen 会话接管：把用户给出的 `<pid>.<名称>`（如 `91111.lingsheng`）登记为默认会话环境；注入前三道闸门（Attached / 画面 ≥2s 静态 / 末行为提示符），静态阻塞默认用 `q`/`Ctrl-C` 清除、编辑器或可能丢数据时先请示，有人在输入则只读；`stuff`+单独回车执行、`hardcopy`/`logfile`+`log on` 回读，Detached 时退化为只读；前台进程决定语义（shell/ssh/vim/top）；远程会话 30s 保活为硬性要求、无必要指令默认 `ls`，本地为建议值；多代理共用同一会话时 `flock` 串行化且闸门在锁内，脚本路径不依赖会话变量；远端与本地仅工作集需一致，偏差先按 sh_init.sh 约定备份远程再以本地为准；本地读、远程跑，结果以远程为准；后台保活脚本 `screen-keepalive.sh` 强制运行；不新建 SSH/SCP/SFTP/nc 通道；`configure` 默认解析为本机配置库、远端同名目录以本地为准；不自动 quit/kill、不代输密码，禁止在用户活跃会话做按键实验 |
+| `screen` | screen 会话接管：以完整 `<pid>.<名称>`（`SCREEN_TARGET`）作为默认会话环境（同名会话必须用完整标识）；注入前三道闸门（Attached / 画面 ≥2s 静态 / 末行只接受 `$`/`#`/`%`，拒绝 `>` 续行），hardcopy 用 `LC_ALL=C` 清洗无效字节；静态阻塞默认用 `q`/`Ctrl-C` 清除、`>` 续行用 Ctrl-C 两次+回车，编辑器或可能丢数据时先请示，有人在输入则只读；`stuff`+单独回车执行、`hardcopy`/`logfile`+`log on` 回读，Detached 时退化为只读；前台进程决定语义（shell/ssh/vim/top）；远程会话 30s 保活为硬性要求、无必要指令默认 `ls`，保活脚本要求完整目标/flock/可移植 mtime 且失败码可诊断，状态文件放 `data/tmp/screen-keepalive/<target>.*`；多代理共用同一会话时 `flock` 串行化且闸门在锁内，脚本路径不依赖会话变量；长期复用 shell 需清理环境残留，关键作业在 wrapper/子 shell 重建环境，交互别名用非交互形式，大文本 gzip+base64 分小块校验；SSH 断开回落本地 shell 时不自动重连/不重试旧凭据，重连后重载环境；远端与本地仅工作集需一致，偏差先按 sh_init.sh 约定备份远程再以本地为准；本地读、远程跑，结果以远程为准；不新建 SSH/SCP/SFTP/nc 通道；`configure` 默认解析为本机配置库、远端同名目录以本地为准；不自动 quit/kill、不代输密码，禁止在用户活跃会话做按键实验 |

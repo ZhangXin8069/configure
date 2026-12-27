@@ -115,7 +115,10 @@ tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/tag-chain.XXXXXX") || die '无法创建临�
 cleanup() {
     rm -rf "$tmp_dir"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 tab=$(printf '\t')
 sep=$(printf '\037')
