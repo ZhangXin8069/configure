@@ -18,7 +18,7 @@ trap cleanup EXIT HUP INT TERM
 unset DEEPSEEK_PAY_API_KEY OPENCODE_GO_API_KEY OPENCODE_API_KEY DEEPSEEK_API_KEY \
       COMMANDCODE_GOAT_API_KEY COMMAND_CODE_API_KEY COMMANDCODE_MODEL COMMANDCODE_EFFORT \
       COMMANDCODE_REASONING_EFFORT COMMANDCODE_PROVIDER COMMAND_CODE_BIN OPENDESIGN_GO_API_KEY \
-      ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_MODEL \
+      CLI_PROXY_API_KEY CLI_PROXY_MANAGEMENT_KEY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_MODEL \
       ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL \
       CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_EFFORT_LEVEL CLAUDE_MODEL OPENCODE_MODEL OPENCODE_VARIANT \
       CODEX_MODEL CODEX_REASONING_EFFORT CODEX_SANDBOX CODEX_APPROVAL CLAUDE_PROVIDER OPENCODE_PROVIDER \
@@ -216,7 +216,7 @@ python3 - "$script_dir/agent-config.json" "$script_dir/agent-custom.json.refer" 
 import json
 import sys
 
-expected = {'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go'}
+expected = {'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'}
 for path in sys.argv[1:]:
     with open(path, encoding='utf-8') as handle:
         config = json.load(handle)
@@ -224,7 +224,7 @@ for path in sys.argv[1:]:
 with open(sys.argv[1], encoding='utf-8') as handle:
     base = json.load(handle)
 assert set(base['agents']['opencode']['key_providers']) == expected
-for name in ('opencode-go', 'commandcode-goat', 'opendesign-go'):
+for name in ('opencode-go', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'):
     provider = base['providers'][name]
     openai_base = provider['base_url'].rstrip('/')
     assert openai_base.endswith('/v1'), (name, openai_base)
@@ -244,8 +244,23 @@ assert dgo_defaults['default_models'] == {
     'commandcode': 'deepseek-v4.1-flash',
 }, dgo_defaults
 assert set(dgo_defaults['default_strengths'].values()) == {'max'}, dgo_defaults
+cpa_provider = base['providers']['cli-proxy-api']
+assert cpa_provider['env_key'] == 'CLI_PROXY_API_KEY', cpa_provider
+assert cpa_provider['base_url'].rstrip('/') == 'https://nat200.natappvip.cc/v1', cpa_provider
+assert cpa_provider['anthropic_base_url'].rstrip('/') == 'https://nat200.natappvip.cc', cpa_provider
+assert cpa_provider['anthropic_auth'] == 'auth_token', cpa_provider
+assert cpa_provider['wire_api'] == 'responses', cpa_provider
+assert cpa_provider['models_url'] == 'https://nat200.natappvip.cc/v1/models', cpa_provider
+cpa_defaults = custom['providers']['cli-proxy-api']
+assert cpa_defaults['default_models'] == {
+    'claude': 'deepseek-v4.1-flash[1m]',
+    'opencode': 'cli-proxy-api/deepseek-v4.1-flash',
+    'codex': 'deepseek-v4.1-flash',
+    'commandcode': 'deepseek-v4.1-flash',
+}, cpa_defaults
+assert set(cpa_defaults['default_strengths'].values()) == {'max'}, cpa_defaults
 PY
-printf 'PASS: agent 供应商集合包含 deepseek-pay/opencode-go/commandcode-goat/opendesign-go\n'
+printf 'PASS: agent 供应商集合包含 deepseek-pay/opencode-go/commandcode-goat/opendesign-go/cli-proxy-api\n'
 
 if ! python3 "$script_dir/agent-protocol-bridge.test.py" >/dev/null 2>&1; then
     fail 'agent-protocol-bridge.py 协议测试失败（单独运行该测试查看详情）'
@@ -306,6 +321,7 @@ run_launcher() {
             OPENCODE_GO_API_KEY="${OPENCODE_GO_API_KEY:-}" \
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
+            CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -321,6 +337,7 @@ run_launcher() {
             OPENCODE_GO_API_KEY="${OPENCODE_GO_API_KEY:-}" \
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
+            CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -342,6 +359,7 @@ run_launcher() {
             OPENCODE_GO_API_KEY="${OPENCODE_GO_API_KEY:-}" \
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
+            CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
         cm) (cd "$repo/nested" && \
@@ -360,6 +378,7 @@ run_launcher() {
             OPENCODE_GO_API_KEY="${OPENCODE_GO_API_KEY:-}" \
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
+            CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -1723,6 +1742,109 @@ assert_contains "$dgo_cm_resume_output" 'provider: opendesign-go (BYOK)'
 dgo_cm_resume_new=$(tail -n +$((dgo_cm_resume_before + 1)) "$call_log")
 assert_contains "$dgo_cm_resume_new" '--model opendesign-go/dgo-test-model'
 printf 'PASS: cm --resume 从 manifest 继承 provider，不再回落默认途径\n'
+
+# ---- cpa（CLIProxyAPI）完整名途径与四系入口 ----
+cpa_op_before=$(wc -l < "$call_log")
+set +e
+cpa_op_output=$(CLI_PROXY_API_KEY=test-cpa-key run_launcher op "$fake_opencode" cpa --once 2>&1)
+cpa_op_status=$?
+set -e
+(( cpa_op_status == 0 )) || fail "op cpa 失败：$cpa_op_output"
+cpa_op_new=$(tail -n +$((cpa_op_before + 1)) "$call_log")
+assert_contains "$cpa_op_output" 'cli-proxy-api/deepseek-v4.1-flash（途径默认）'
+assert_contains "$cpa_op_new" '"model":"cli-proxy-api/deepseek-v4.1-flash","variant":"max"'
+cpa_op_config=$(printf '%s\n' "$cpa_op_new" | sed -n 's/^opencode-config: //p' | tail -1)
+printf '%s' "$cpa_op_config" | python3 -c '
+import json,sys
+c=json.load(sys.stdin)
+p=c["provider"]["cli-proxy-api"]
+assert p["npm"]=="@ai-sdk/openai-compatible"
+assert p["name"]=="CLIProxyAPI"
+assert p["options"]["baseURL"]=="https://nat200.natappvip.cc/v1"
+assert p["options"]["apiKey"]=="{env:CLI_PROXY_API_KEY}"
+' || fail "op cpa 自定义 provider 配置不正确：$cpa_op_config"
+printf 'PASS: op cpa 注入 OpenAI 兼容 provider 与 CLI_PROXY_API_KEY\n'
+
+cpa_cl_before=$(wc -l < "$call_log")
+set +e
+cpa_cl_output=$(CLI_PROXY_API_KEY=test-cpa-key run_launcher cl "$fake_claude" cli-proxy-api --once 2>&1)
+cpa_cl_status=$?
+set -e
+(( cpa_cl_status == 0 )) || fail "cl cpa 失败：$cpa_cl_output"
+cpa_cl_new=$(tail -n +$((cpa_cl_before + 1)) "$call_log")
+case "$cpa_cl_output" in
+    *'bridge:'*) fail 'cl cpa 应直连 CLIProxyAPI /v1/messages，不应启动协议桥' ;;
+esac
+assert_contains "$cpa_cl_new" 'ANTHROPIC_BASE_URL=https://nat200.natappvip.cc'
+assert_contains "$cpa_cl_new" 'ANTHROPIC_MODEL=deepseek-v4.1-flash[1m]'
+assert_contains "$cpa_cl_new" 'ANTHROPIC_AUTH_TOKEN=test-cpa-key'
+assert_contains "$cpa_cl_new" 'CLAUDE_CODE_EFFORT_LEVEL=max'
+cpa_cl_settings=$(printf '%s\n' "$cpa_cl_new" | sed -n 's/^claude-settings: //p' | tail -1)
+assert_contains "$cpa_cl_settings" '"ANTHROPIC_BASE_URL":"https://nat200.natappvip.cc"'
+assert_contains "$cpa_cl_settings" '"ANTHROPIC_AUTH_TOKEN":"test-cpa-key"'
+printf 'PASS: cl cpa 直连 CLIProxyAPI Anthropic 根与 CLI_PROXY_API_KEY\n'
+
+cpa_co_before=$(wc -l < "$call_log")
+set +e
+cpa_co_output=$(CLI_PROXY_API_KEY=test-cpa-key run_launcher co "$fake_codex" cpa --once 2>&1)
+cpa_co_status=$?
+set -e
+(( cpa_co_status == 0 )) || fail "co cpa 失败：$cpa_co_output"
+cpa_co_new=$(tail -n +$((cpa_co_before + 1)) "$call_log")
+case "$cpa_co_output" in
+    *'bridge:'*) fail 'co cpa 应直连 CLIProxyAPI /v1/responses，不应启动协议桥' ;;
+esac
+assert_contains "$cpa_co_output" 'provider: cli-proxy-api | tier=standard'
+assert_contains "$cpa_co_new" 'model_provider="cli-proxy-api"'
+assert_contains "$cpa_co_new" 'model_providers.cli-proxy-api.base_url="https://nat200.natappvip.cc/v1"'
+assert_contains "$cpa_co_new" 'model_providers.cli-proxy-api.env_key="CLI_PROXY_API_KEY"'
+assert_contains "$cpa_co_new" 'model_providers.cli-proxy-api.wire_api="responses"'
+assert_contains "$cpa_co_new" 'model_reasoning_effort="max"'
+printf 'PASS: co cpa 直连 CLIProxyAPI Responses 端点与 CLI_PROXY_API_KEY\n'
+
+cpa_cache="$data/cache/provider-models/cli-proxy-api.json"
+mkdir -p "$(dirname -- "$cpa_cache")"
+cat > "$cpa_cache" <<'JSON'
+{
+  "schema": "agent-model-catalog/v1",
+  "provider": "cli-proxy-api",
+  "updated_at": 0,
+  "sources": ["test"],
+  "models": {
+    "deepseek-v4.1-flash": {
+      "id": "deepseek-v4.1-flash",
+      "context_window": 1000000,
+      "supported_strengths": ["high", "max"]
+    }
+  }
+}
+JSON
+cpa_cm_before=$(wc -l < "$call_log")
+set +e
+cpa_cm_output=$(CLI_PROXY_API_KEY=test-cpa-key \
+    run_launcher cm "$fake_commandcode" cpa --model deepseek-v4.1-flash --once 2>&1)
+cpa_cm_status=$?
+set -e
+(( cpa_cm_status == 0 )) || fail "cm cpa 失败：$cpa_cm_output"
+cpa_cm_new=$(tail -n +$((cpa_cm_before + 1)) "$call_log")
+assert_contains "$cpa_cm_output" 'Command Code: cli-proxy-api/deepseek-v4.1-flash'
+assert_contains "$cpa_cm_output" 'provider: cli-proxy-api (BYOK)'
+assert_contains "$cpa_cm_new" '--model cli-proxy-api/deepseek-v4.1-flash --effort max'
+python3 - "$commandcode_home/.commandcode/providers.json" <<'PY' || fail 'cm cpa 未写入正确的 BYOK provider'
+import json
+import sys
+
+with open(sys.argv[1], encoding='utf-8') as handle:
+    providers = json.load(handle)['provider']
+cpa = providers['cli-proxy-api']
+assert cpa['baseURL'] == 'https://nat200.natappvip.cc/v1', cpa
+assert cpa['apiKey'] == '$CLI_PROXY_API_KEY', cpa
+assert 'deepseek-v4.1-flash' in cpa['models'], cpa
+assert cpa['models']['deepseek-v4.1-flash']['contextWindow'] == 1000000, cpa
+assert cpa['models']['deepseek-v4.1-flash']['reasoningEfforts'] == ['high', 'max'], cpa
+PY
+rm -f -- "$cpa_cache"
+printf 'PASS: cm cpa 使用缓存模型写入 BYOK providers.json 与 cli-proxy-api/ 前缀\n'
 
 go_key_precedence_output=$(OPENCODE_GO_API_KEY=go-first OPENCODE_API_KEY=api-third \
     run_launcher co "$fake_codex" go --once 2>&1)

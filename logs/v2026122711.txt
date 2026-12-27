@@ -1,0 +1,90 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-27 11:26:32 +0800
+批次: cliproxyapi-providers
+主任务: 配置 CLIProxyAPI 供应商与个人优化（含多 key、额度查询），新增 agent 供应商 cli-proxy-api 并统一密钥到 env-key.sh
+触发原因: 任务完成
+摘要: 9 凭证/46 模型同步；优化会话粘滞与故障转移；额度查询脚本；新增 cli-proxy-api(cpa) 供应商；密钥归 env-key.sh
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 密钥迁移与唯一密钥保存位置
+- 目标: 将 CLIProxyAPI 相关密钥统一保存到 ~/env-key.sh，并写入 CLI_PROXY_API_KEY / CLI_PROXY_MANAGEMENT_KEY。
+- 命令/操作: 从 ~/cliproxyapi/config.yaml 的 access.api-keys 读取既有客户端 key 写入 CLI_PROXY_API_KEY；将已轮换管理密钥迁移为 CLI_PROXY_MANAGEMENT_KEY；env-key.sh 权限收紧为 600；按用户“唯一密钥保存位置”和“默认准许”移除重复明文文件 ~/cliproxyapi/management-key.txt。
+- 关键输出: env-key.sh 新增 CLI_PROXY_API_KEY（len 51）与 CLI_PROXY_MANAGEMENT_KEY（len 48）；更新 setup-natapp-cliproxyapi.sh 的 --rotate-management-key 改为原子更新 env-key.sh 并轮换验证 401/200（本地与公网）。
+- 退出码: 0
+- 证据与判断: 脚本未输出密钥值；管理 API 无密钥 401、带新密钥 200；config.yaml 权限 600。
+
+### S2 — CLIProxyAPI 供应商同步与个人优化
+- 目标: 将 env-key.sh 中所有供应商及其多个 key 写入 ~/cliproxyapi/config.yaml，并优化个人体验与额度查询。
+- 命令/操作: 新增 lib/_agent/cliproxyapi-sync.py（apply/check/quota）；读取 ~/env-key.sh 全部同名 export（含注释旧 key）共 9 个凭证（opencode-go×5、commandcode-goat×2、opendesign-go×2），按 bin/agent-config.json 生成受管 api-keys.openai-compatibility（3 供应商、46 个模型别名含 [1m]）；设置 priority 30/20/10、x-opencode-session 头、request-scoped-errors 降级规则、session-affinity 24h、request-log=true、debug=false、logs-max-total-size-mb=200、usage-statistics-enabled=true、shutdown-timeout=10、connection-pool 与 is-compat；access.api-keys 同步源为 CLI_PROXY_API_KEY。
+- 关键输出: `python3 lib/_agent/cliproxyapi-sync.py --check` 全部 PASS（exit=0）；cli-proxy-api -check-config 通过（api_key_count=1，credentials={'openai-compatibility': 9}）；/v1/models 返回 46 个模型；未带密钥 401；管理密钥 200；公网 https://nat200.natappvip.cc/v1/models 200（46 个）、/v1/messages deepseek-v4.1-flash[1m] 200（text）、/v1/responses 200。
+- 退出码: 0
+- 证据与判断: 实测 opencode-go 需 x-opencode-session，补头后 chat/messages 200；commandcode-goat 返回 400 insufficient credits、opendesign-go 402 insufficient_balance，故设优先级并配置 continue-and-cooldown 自动降级；--quota 输出 opencode-go rolling 8%/weekly 48%/monthly 24% 与 CLIProxyAPI 用量统计。
+
+### S3 — 本库 agent 新增 cli-proxy-api 供应商
+- 目标: 为 agent 供应商新增此次配置的 cpa，完整名按用户要求定为 cli-proxy-api，key 为 CLI_PROXY_API_KEY。
+- 命令/操作: 更新 bin/agent-config.json（providers.cli-proxy-api、opencode.key_providers、models/model_aliases）、bin/agent-custom.json.refer（default_models/strengths 与 guidance）、bin/agent.sh、bin/agent-runtime.ps1（快捷词 cpa→cli-proxy-api、完整名 cli-proxy-api、帮助与提示、cm BYOK 白名单）；更新 bin/agent.test.sh、bin/agent-windows.test.sh 并新增 op/cl/co/cm cpa 用例；更新 AGENTS.md、bin/AGENTS.md、lib/_agent/{AGENTS.md,setup.md,natapp-cliproxyapi.md}。
+- 关键输出: `bash bin/agent.test.sh` exit=0（含 PASS: op cpa / cl cpa / co cpa / cm cpa）；`bash bin/agent-windows.test.sh` exit=0；`bash bin/agent-dispatch.test.sh` exit=0；`bash -n` 与 `python3 -m py_compile` PASS。
+- 退出码: 0
+- 证据与判断: cl cpa 直连 https://nat200.natappvip.cc（ANTHROPIC_AUTH_TOKEN=CLI_PROXY_API_KEY），co cpa 直连 /v1/responses（wire_api=responses），op cpa 注入自定义 openai-compatible provider，cm cpa 以 cli-proxy-api/ 前缀写 BYOK providers.json；Windows 静态契约通过。
+
+### S4 — 仓库门禁与密钥扫描
+- 命令/操作: form-audit --root . --strict --quiet；form-snapshot-verify --quiet；tools/configure-check.sh；form-data-tracking-check.sh --root . --quiet；git diff --check；对全部改动文件扫描 env-key.sh 中所有密钥值。
+- 关键输出: 全部 exit=0；configure-check 摘要 errors=0（warnings=1 为既有 plugins 提示）；密钥值扫描 secret hits: []。
+- 退出码: 0
+- 证据与判断: 改动未包含任何真实密钥值，仓库格式/快照/数据边界通过。
+
+## 验证与证据
+- 测试/检查: cliproxyapi-sync.py --check；setup-natapp-cliproxyapi.sh --rotate-management-key；公网/本地 chat/messages/responses；bin/agent.test.sh；bin/agent-windows.test.sh；bin/agent-dispatch.test.sh；bash -n；py_compile；form-audit；form-snapshot-verify；tools/configure-check.sh；form-data-tracking-check.sh；git diff --check；密钥扫描
+- 结果: 全部通过（exit=0）
+- 未验证项: commandcode-goat 与 opendesign-go 当前额度/余额不足，未完成有效推理验证；额度以控制台为准；管理面板 #/quota 仅展示 OAuth/插件凭证
+
+## 变更与产物
+- 文件: lib/_agent/cliproxyapi-sync.py（新增）、lib/_agent/setup-natapp-cliproxyapi.sh、lib/_agent/natapp-cliproxyapi.md、lib/_agent/AGENTS.md、lib/_agent/setup.md、bin/agent-config.json、bin/agent-custom.json.refer、bin/agent.sh、bin/agent-runtime.ps1、bin/agent.test.sh、bin/agent-windows.test.sh、bin/AGENTS.md、AGENTS.md
+- 产物: ~/cliproxyapi/config.yaml（600，含受管 api-keys 段与优化）、~/env-key.sh（600，唯一密钥保存位置）、~/cliproxyapi/config.yaml.bak.*（600）
+- 未改动范围: natapp systemd 单元未改动；未提交任何真实密钥
+
+## 风险、限制与下一步
+- 风险: config.yaml 含上游供应商密钥（权限 600、不入库）；commandcode-goat/opendesign-go 当前额度不足，如不充值则只由 opencode-go 提供服务
+- 阻塞: 无
+- 下一步: 修改 env-key.sh 或 agent-config.json 后执行 `python3 lib/_agent/cliproxyapi-sync.py --apply`；额度查询执行 `--quota`
+
+## 用户输入指令
+- 将"~/cliproxyapi/config.yaml"中写入"~/env-key.sh"中的所有供应商(相关配置可见本库的agent供应商专属配置),同时为本库agent供应商中添加此次配置的'cpa'[全称为cliproxyapi]使用的key为"CLI_PROXY_API_KEY",同时将此key和"CLI_PROXY_MANAGEMENT_KEY也写入"~/env-key.sh"
+- (唯一密钥保存位置)
+- 并优化cliproxyapi/config.yaml的配置,使我的体验最佳[此为我个人专属],相关配置与经验注意同步到lib/_agent
+- 注意配置额度查询
+- 汇报进度
+- 注意,env-key中的各类供应商存在多个,都需要添加到cpa中
+- 默认准许
+- 注意:cpa的全称为"cli-proxy-api"(与"deepseek-pay/opencode-go/commandcode-goat/opendesign-go"对齐),避免歧义
+
+## Agent 全文报告
+--- report begin ---
+✓ 任务完成（finished）
+
+改动内容
+- 新增 lib/_agent/cliproxyapi-sync.py：从 ~/env-key.sh（唯一密钥保存位置，权限 600）读取全部供应商 key（含注释旧 key）并按 bin/agent-config.json 生成 ~/cliproxyapi/config.yaml 受管 api-keys 段；支持 --apply / --check / --quota。
+- CLIProxyAPI 配置：3 家上游共 9 个凭证（opencode-go×5、commandcode-goat×2、opendesign-go×2）、46 个模型别名（含 [1m]）；opencode-go 自动注入 x-opencode-session；优先级 opencode-go 30 > commandcode-goat 20 > opendesign-go 10；为额度/余额不足配置自动降级冷却规则；启用 session-affinity 24h、request-log、用量统计、日志上限 200MB、shutdown-timeout 10、连接池、is-compat。
+- 密钥：~/env-key.sh 写入 CLI_PROXY_API_KEY 与 CLI_PROXY_MANAGEMENT_KEY（权限 600）；管理密钥再次轮换验证；旧重复文件 ~/cliproxyapi/management-key.txt 已移除；setup-natapp-cliproxyapi.sh --rotate-management-key 改为直接更新 env-key.sh；config.yaml 权限收紧 600。
+- 额度查询：--quota 查询 opencode-go /v1/usage（当前 rolling 8% / weekly 48% / monthly 24% 及重置时间）与 CLIProxyAPI 用量统计；commandcode-goat/opendesign-go 无公开额度 API；管理面板 #/quota 仅展示 OAuth/插件凭证，已在文档说明。
+- 本库 agent 新增供应商 cli-proxy-api（快捷词 cpa，key CLI_PROXY_API_KEY）：base_url https://nat200.natappvip.cc/v1，Anthropic 根 https://nat200.natappvip.cc（auth_token），OpenCode 自定义 provider，cm BYOK；cl/op/co/cm 均支持，默认 deepseek-v4.1-flash / max；同步 agent-config.json、agent-custom.json.refer、Unix/Windows 启动器与测试、lib/_agent 文档及根/bin AGENTS.md。
+
+推理依据
+- 实测 opencode-go 需要 x-opencode-session（否则 400），补齐后 chat/messages 200；commandcode-goat 当前返回 400 insufficient credits，opendesign-go 402 insufficient_balance，故设置优先级与 request-scoped-errors continue-and-cooldown 自动落到可用上游。
+- env-key.sh 中注释掉的历史 key 实测仍有效，按“env-key 中供应商存在多个”全部纳入同供应商多凭证轮询。
+- CLIProxyAPI 原生支持 /v1/messages、/v1/responses、/v1/chat/completions，因此 cli-proxy-api 由 cl/co/op 直连，无需本地协议桥。
+
+验证结果
+- `python3 lib/_agent/cliproxyapi-sync.py --check` 全部 PASS（exit=0）：9 凭证、46 模型、未带密钥 401、管理密钥 200。
+- 公网 nat200 实测：/v1/models 200（46 个）、/v1/messages deepseek-v4.1-flash[1m] 200（text）、/v1/responses 200；本地 /v1/chat/completions 200。
+- 管理 API 本地与公网无密钥 401、带 CLI_PROXY_MANAGEMENT_KEY 200。
+- `bash bin/agent.test.sh` exit=0（含 op/cl/co/cm cpa 用例）、`bash bin/agent-windows.test.sh` exit=0、`bash bin/agent-dispatch.test.sh` exit=0、`bash -n` 与 `python3 -m py_compile` 通过。
+- form-audit --strict --quiet、form-snapshot-verify --quiet、tools/configure-check.sh、form-data-tracking-check.sh --root . --quiet、git diff --check 均 exit=0；密钥值扫描无命中。
+
+后续步骤
+- 修改 env-key.sh 或 bin/agent-config.json 后运行 `python3 lib/_agent/cliproxyapi-sync.py --apply`；日常查额度用 `--quota`。
+- commandcode-goat / opendesign-go 如需参与分担，请在对应控制台充值或更换有效 key 后重跑 --apply。
+- 备份 config.yaml.bak.*（600）含旧管理密钥哈希与旧配置，可按需自行清理。
+--- report end ---

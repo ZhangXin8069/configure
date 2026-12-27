@@ -8,7 +8,7 @@
 # 用法：
 #   bash lib/_agent/setup-natapp-cliproxyapi.sh --check   # 只读检查，不修改任何文件
 #   bash lib/_agent/setup-natapp-cliproxyapi.sh           # 对齐 server.tls、按需生成证书、重启服务并校验
-#   bash lib/_agent/setup-natapp-cliproxyapi.sh --rotate-management-key  # 轮换管理密钥（不打印密钥值）
+#   bash lib/_agent/setup-natapp-cliproxyapi.sh --rotate-management-key  # 轮换管理密钥并写入 ~/env-key.sh（不打印密钥值）
 #   bash lib/_agent/setup-natapp-cliproxyapi.sh --help
 #
 # 环境变量（均有默认值）：
@@ -17,6 +17,7 @@
 #   NATAPP_SERVICE（默认 natapp，系统级 systemd 单元，只读检查状态）
 #   NATAPP_DASHBOARD_URL（默认 http://127.0.0.1:4040）
 #   NATAPP_PUBLIC_HOST（显式指定公网域名；缺省时从 natapp 本地控制台自动识别）
+#   CLI_PROXY_ENV_KEY_FILE（默认 ~/env-key.sh，CLI_PROXY_MANAGEMENT_KEY 唯一保存位置）
 #   CLIPROXYAPI_PYTHON（默认 python3）
 
 set -euo pipefail
@@ -578,12 +579,13 @@ _rotate_management_secret() {
 import os
 import re
 import secrets
+import shlex
 import shutil
 import sys
 import tempfile
 import time
 
-path, key_file = sys.argv[1:3]
+path, env_key_file = sys.argv[1:3]
 with open(path, encoding="utf-8") as handle:
     lines = handle.read().splitlines()
 
@@ -619,6 +621,39 @@ if "#" in value_part:
     tail = " #" + value_part.split("#", 1)[1].strip()
 lines[idx] = "%ssecret-key: \"%s\"%s" % (indent, secret, tail)
 
+# 同步 ~/env-key.sh 的 CLI_PROXY_MANAGEMENT_KEY（唯一密钥保存位置）
+try:
+    env_original = open(env_key_file, encoding="utf-8").read()
+    env_mode = os.stat(env_key_file).st_mode & 0o777
+except OSError:
+    env_original = ""
+    env_mode = 0o600
+env_lines = env_original.splitlines()
+new_export = "export CLI_PROXY_MANAGEMENT_KEY=" + shlex.quote(secret)
+active_idx = []
+for i, line in enumerate(env_lines):
+    match = re.match(r"^\s*export\s+CLI_PROXY_MANAGEMENT_KEY\s*=", line)
+    if match:
+        active_idx.append(i)
+if active_idx:
+    env_lines[active_idx[0]] = new_export
+    for i in reversed(active_idx[1:]):
+        del env_lines[i]
+else:
+    insert_at = None
+    for i, line in enumerate(env_lines):
+        if re.match(r"^\s*#\s*export\s+CLI_PROXY_MANAGEMENT_KEY\s*=", line):
+            insert_at = i + 1
+    if insert_at is not None:
+        env_lines.insert(insert_at, new_export)
+    else:
+        if env_lines and env_lines[-1].strip():
+            env_lines.append("")
+        if "# CLIProxyAPI (cpa)" not in [line.strip() for line in env_lines]:
+            env_lines.append("# CLIProxyAPI (cpa)")
+        env_lines.append(new_export)
+new_env_text = "\n".join(env_lines) + "\n"
+
 parent = os.path.dirname(os.path.abspath(path))
 backup = "%s.bak.%s-%s" % (path, time.strftime("%Y%m%d-%H%M%S"), os.getpid())
 shutil.copy2(path, backup)
@@ -628,42 +663,70 @@ except OSError:
     pass
 mode = os.stat(path).st_mode & 0o777
 
-key_dir = os.path.dirname(os.path.abspath(key_file)) or "."
-os.makedirs(key_dir, mode=0o700, exist_ok=True)
-kfd, ktmp = tempfile.mkstemp(prefix=".management-key.", dir=key_dir)
-with os.fdopen(kfd, "w", encoding="utf-8") as handle:
-    handle.write(secret + "\n")
-os.chmod(ktmp, 0o600)
-try:
-    os.replace(ktmp, key_file)
-    fd, tmp_path = tempfile.mkstemp(prefix=".config.", dir=parent)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
-    os.chmod(tmp_path, mode)
+def atomic_write(target_path, text, target_mode):
+    target_dir = os.path.dirname(os.path.abspath(target_path)) or "."
+    fd, tmp_path = tempfile.mkstemp(prefix="." + os.path.basename(target_path) + ".", dir=target_dir)
     try:
-        os.replace(tmp_path, path)
-    except Exception:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(tmp_path, target_mode)
+        os.replace(tmp_path, target_path)
+    finally:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
-        raise
+
+try:
+    atomic_write(path, "\n".join(lines) + "\n", mode)
+    atomic_write(env_key_file, new_env_text, 0o600)
 except Exception:
     shutil.copy2(backup, path)
-    if os.path.exists(ktmp):
-        os.unlink(ktmp)
+    if env_original:
+        try:
+            atomic_write(env_key_file, env_original, env_mode)
+        except OSError:
+            pass
     raise
 print("backup=" + backup)
-print("key_file=" + key_file)
+print("env_key_file=" + env_key_file)
+PY
+}
+
+_env_key_active_value() {
+    "${_PY}" - "$1" "$2" <<'PY'
+import re
+import shlex
+import sys
+
+path, name = sys.argv[1:3]
+value = ""
+try:
+    lines = open(path, encoding="utf-8").read().splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    match = re.match(r"^export\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", stripped)
+    if match and match.group(1) == name:
+        raw = match.group(2).strip()
+        try:
+            parts = shlex.split(raw, posix=True)
+        except ValueError:
+            parts = []
+        value = parts[0] if parts else raw.strip("'\"")
+print(value)
 PY
 }
 
 _run_management_key_checks() {
-    local key_file=$1
-    if [[ ! -s "${key_file}" ]]; then
-        _err "新密钥文件不存在或为空：${key_file}"
+    local env_key_file=$1
+    local key
+    key="$(_env_key_active_value "${env_key_file}" CLI_PROXY_MANAGEMENT_KEY)"
+    if [[ -z "${key}" ]]; then
+        _err "未在 ${env_key_file} 中找到有效的 CLI_PROXY_MANAGEMENT_KEY"
         return 1
     fi
-    local key
-    key="$(cat -- "${key_file}")"
     local scheme="http" code
     local -a args=(-sS)
     if [[ "${_CONFIG_TLS_ENABLE}" == "1" ]]; then
@@ -699,8 +762,8 @@ _run_management_key_checks() {
         fi
     fi
     if (( _FAIL_COUNT == 0 )); then
-        _ok "管理密钥已轮换；新密钥明文保存在 ${key_file}（权限 600），config.yaml 中为哈希（重启后）"
-        _warn "脚本未打印新密钥；需要查看时请在本机终端执行 cat ${key_file}"
+        _ok "管理密钥已轮换；新密钥明文保存在 ${env_key_file} 的 CLI_PROXY_MANAGEMENT_KEY（权限 600），config.yaml 中为哈希（重启后）"
+        _warn "脚本未打印新密钥；需要查看时请在本机终端执行 source ${env_key_file} 后 printenv CLI_PROXY_MANAGEMENT_KEY"
         return 0
     fi
     _err "管理密钥校验失败"
@@ -709,18 +772,18 @@ _run_management_key_checks() {
 
 _rotate_management_key() {
     _load_state
-    local key_file=${CLIPROXYAPI_MANAGEMENT_KEY_FILE:-${_CLIPROXYAPI_DIR}/management-key.txt}
+    local env_key_file=${CLI_PROXY_ENV_KEY_FILE:-${HOME}/env-key.sh}
     local out
-    if ! out="$(_rotate_management_secret "${key_file}")"; then
+    if ! out="$(_rotate_management_secret "${env_key_file}")"; then
         _err "更新管理密钥失败"
         return 1
     fi
     printf '%s\n' "${out}" | sed 's/^/ℹ️  /'
-    key_file="$(printf '%s\n' "${out}" | sed -n 's/^key_file=//p')"
+    env_key_file="$(printf '%s\n' "${out}" | sed -n 's/^env_key_file=//p')"
     _restart_cliproxyapi "${_CONFIG_TLS_ENABLE}" || return 1
     _load_state
     _FAIL_COUNT=0
-    _run_management_key_checks "${key_file}"
+    _run_management_key_checks "${env_key_file}"
 }
 
 _apply() {

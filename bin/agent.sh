@@ -507,6 +507,7 @@ _provider_alias() {
         go|cgo)  printf 'opencode-go\n';;
         gt|tgo)  printf 'commandcode-goat\n';;
         dgo) printf 'opendesign-go\n';;
+        cpa) printf 'cli-proxy-api\n';;
         *)   printf '%s\n' "$1";;
     esac
 }
@@ -1236,7 +1237,7 @@ run_commandcode() {
 
     while (( $# )); do
         case "$1" in
-            gt|tgo|commandcode-goat|pay|go|cgo|deepseek-pay|opencode-go|dgo|opendesign-go)
+            gt|tgo|commandcode-goat|pay|go|cgo|deepseek-pay|opencode-go|dgo|opendesign-go|cli-proxy-api|cpa)
                 PROVIDER_OVERRIDE="$(_provider_alias "$1")"; shift;;
             --model|-model)
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少模型参数###" >&2; exit 64; fi
@@ -1257,11 +1258,11 @@ run_commandcode() {
             --accept-edits) PERMISSION_MODE=accept-edits; shift;;
             --yolo) PERMISSION_MODE=yolo; shift;;
             --help)
-                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--effort LEVEL] [-file PATH] [-time DUR]"
+                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--effort LEVEL] [-file PATH] [-time DUR]"
                 echo "默认: gt|tgo=commandcode-goat，模型=DeepSeek V4.1 Flash，强度=max，上下文=1M，权限=yolo。"
-                echo "BYOK: pay=deepseek-pay / go|cgo=opencode-go / dgo=opendesign-go，自动合并进 ~/.commandcode/providers.json，模型以 <途径>/<模型> 传入。"
+                echo "BYOK: pay=deepseek-pay / go|cgo=opencode-go / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI），自动合并进 ~/.commandcode/providers.json，模型以 <途径>/<模型> 传入。"
                 echo "Goal: ${_NAME} --goal <objective> 或 ${_NAME} goal <objective|status|clear>（预算由 --max-turns 控制）。"
-                echo "认证: 先 source ~/env-key.sh；gt|tgo 使用 COMMANDCODE_GOAT_API_KEY（映射为 COMMAND_CODE_API_KEY），pay/go|cgo/dgo 分别使用 DEEPSEEK_PAY_API_KEY/OPENCODE_GO_API_KEY/OPENDESIGN_GO_API_KEY。"
+                echo "认证: 先 source ~/env-key.sh；gt|tgo 使用 COMMANDCODE_GOAT_API_KEY（映射为 COMMAND_CODE_API_KEY），pay/go|cgo/dgo/cpa 分别使用 DEEPSEEK_PAY_API_KEY/OPENCODE_GO_API_KEY/OPENDESIGN_GO_API_KEY/CLI_PROXY_API_KEY。"
                 echo "恢复: --resume RUN_ID 单独使用时进入原生 TUI 恢复；与 --once/-time/--max-turns 等驱动选项同用时进入 headless 驱动。"
                 echo "驱动控制: [--once] [--max-turns N] [--max-runtime DUR] [--stop-file PATH] [--resume RUN_ID]。"
                 echo "权限: [--permission-mode default|plan|accept-edits|yolo|dont-ask] [--plan] [--accept-edits] [--yolo]。"
@@ -1319,9 +1320,9 @@ run_commandcode() {
 
     local _cc_provider="$(_provider_alias "${PROVIDER_OVERRIDE:-${_CFG_AGENTS_COMMANDCODE_PROVIDER:-commandcode-goat}}")"
     case "${_cc_provider}" in
-        commandcode-goat|deepseek-pay|opencode-go|opendesign-go) ;;
+        commandcode-goat|deepseek-pay|opencode-go|opendesign-go|cli-proxy-api|cpa) ;;
         *)
-            echo "###${_NAME}: ERROR: cm 仅支持途径 commandcode-goat（gt|tgo）/ deepseek-pay（pay）/ opencode-go（go|cgo）/ opendesign-go（dgo），当前为 '${_cc_provider}'###" >&2
+            echo "###${_NAME}: ERROR: cm 仅支持途径 commandcode-goat（gt|tgo）/ deepseek-pay（pay）/ opencode-go（go|cgo）/ opendesign-go（dgo）/ cpa=cli-proxy-api（CLIProxyAPI），当前为 '${_cc_provider}'###" >&2
             exit 64;;
     esac
     local _cc_agent_model="${_CFG_AGENTS_COMMANDCODE_MODEL:-}"
@@ -1672,7 +1673,7 @@ run_claude() {
     # dirs/skills 注入在 _load_prompt 之后执行（_load_prompt 会重置 PROMPT）
 
     # ---- 参数解析：模型/途径覆盖 + 无人值守驱动选项 ----
-    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time DUR]
+    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time DUR]
     #   --model MODEL     : 直接指定模型 ID；也可用 CLAUDE_MODEL 环境变量覆盖。
     #                       未指定时按两层默认取（显式选途径时途径默认优先，否则 agent 自身默认优先）：
     #                       providers.<途径>.default_models.claude 与 agents.claude.model 互为一层，高优先层缺值回退另一层。
@@ -1697,14 +1698,14 @@ run_claude() {
     [[ -n "${MODEL_OVERRIDE}" ]] && MODEL_EXPLICIT=1
     while (( $# )); do
         case "$1" in
-            pay|go|cgo|gt|tgo|dgo|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
+            pay|go|cgo|gt|tgo|dgo|cpa|cli-proxy-api|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
                 PROVIDER_OVERRIDE="$(_provider_alias "$1")"; shift;;
             --model)
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少模型参数###" >&2; exit 64; fi
                 MODEL_OVERRIDE="$2"; MODEL_EXPLICIT=1; MODEL_FLAG_EXPLICIT=1; shift 2;;
             --help)
-                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time DUR]"
-                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go（如 ${_NAME} tgo）。"
+                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time DUR]"
+                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI）（如 ${_NAME} tgo）。"
                 echo "位置参数: [供应商] [模型] [强度] 均可省略；支持不完整模型名匹配与过高强度顺延。"
                 echo "模型: 两层默认——显式选途径（快捷词或 CLAUDE_PROVIDER 环境变量）时优先取 providers.<途径>.default_models.claude，否则优先取 agents.claude.model，缺值回退另一层；--model/CLAUDE_MODEL 直接覆盖。"
                 echo "恢复: --resume RUN_ID 单独使用时进入原生 Claude TUI 恢复；与 --once/-time/--max-turns 等驱动选项同用时进入 headless 驱动。"
@@ -1731,7 +1732,7 @@ run_claude() {
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少 run id###" >&2; exit 64; fi
                 RESUME_RUN_ID="$2"; shift 2;;
             -*)
-                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time 30s]）###" >&2
+                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [-file PATH] [-time 30s]）###" >&2
                 exit 64;;
             *)
                 if (( ${#POSITIONAL[@]} >= 2 )); then
@@ -1870,6 +1871,7 @@ run_claude() {
             opencode-go) _cl_provider_hint=cgo;;
             commandcode-goat) _cl_provider_hint=tgo;;
             opendesign-go) _cl_provider_hint=dgo;;
+            cli-proxy-api|cpa) _cl_provider_hint=cpa;;
         esac
         echo "###${_NAME}: ERROR: 模型 '${MODEL_ID}' 不支持 Claude 的 Anthropic Messages 协议：${AGENT_MODEL_RESOLVED_CLAUDE_UNSUPPORTED_REASON:-该模型不支持 /v1/messages}###" >&2
         echo "###${_NAME}: hint: 请改用 'op ${_cl_provider_hint} ${MODEL_ID}'，OpenCode 会按模型能力选择 /chat/completions 或 /messages###" >&2
@@ -2293,7 +2295,7 @@ run_opencode() {
     fi
 
     # ---- 参数解析：模型/途径覆盖 + 无人值守驱动选项 ----
-    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time DUR]
+    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time DUR]
     #   --model MODEL     : 直接指定模型 ID；也可用 OPENCODE_MODEL 环境变量覆盖。
     #                       未指定时按两层默认取（显式选途径时途径默认优先，否则 agent 自身默认优先）：
     #                       providers.<途径>.default_models.opencode 与 agents.opencode.model 互为一层，高优先层缺值回退另一层。
@@ -2320,7 +2322,7 @@ run_opencode() {
     [[ -n "${VARIANT_OVERRIDE}" ]] && VARIANT_EXPLICIT=1
     while (( $# )); do
         case "$1" in
-            pay|go|cgo|gt|tgo|dgo|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
+            pay|go|cgo|gt|tgo|dgo|cpa|cli-proxy-api|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
                 PROVIDER_OVERRIDE="$(_provider_alias "$1")"; shift;;
             --model)
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少模型参数###" >&2; exit 64; fi
@@ -2329,8 +2331,8 @@ run_opencode() {
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少等级参数###" >&2; exit 64; fi
                 VARIANT_OVERRIDE="$2"; VARIANT_EXPLICIT=1; STRENGTH_FLAG_EXPLICIT=1; shift 2;;
             --help)
-                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time DUR]"
-                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go（如 ${_NAME} tgo）。"
+                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time DUR]"
+                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI）（如 ${_NAME} tgo）。"
                 echo "位置参数: [供应商] [模型] [强度] 均可省略；支持不完整模型名匹配与过高强度顺延。"
                 echo "模型: 两层默认——显式选途径（快捷词或 OPENCODE_PROVIDER 环境变量）时优先取 providers.<途径>.default_models.opencode，否则优先取 agents.opencode.model，缺值回退另一层；--model/OPENCODE_MODEL 直接覆盖。"
                 echo "恢复: --resume RUN_ID 单独使用时进入原生 OpenCode TUI 恢复；与 --once/-time/--max-turns 等驱动选项同用时进入 headless 驱动。"
@@ -2357,7 +2359,7 @@ run_opencode() {
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少 run id###" >&2; exit 64; fi
                 RESUME_RUN_ID="$2"; shift 2;;
             -*)
-                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time 30s]）###" >&2
+                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [-file PATH] [-time 30s]）###" >&2
                 exit 64;;
             *)
                 if (( ${#POSITIONAL[@]} >= 2 )); then
@@ -3171,7 +3173,7 @@ run_codex() {
     # dirs/skills 注入在 _load_prompt 之后执行（_load_prompt 会重置 PROMPT）
 
     # ---- 参数解析：模型/途径覆盖 + 无人值守驱动选项 ----
-    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL]
+    # 用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL]
     #                       [-time DUR]
     #   -time/--time DUR  : 驱动模式中「继续」发送间隔，纯数字=秒；支持 s/m/h 后缀（默认 30s）。
     #   --model MODEL     : 直接指定 Codex 模型；也可用 CODEX_MODEL 环境变量覆盖。
@@ -3199,7 +3201,7 @@ run_codex() {
     [[ -n "${REASONING_OVERRIDE}" ]] && REASONING_EXPLICIT=1
     while (( $# )); do
         case "$1" in
-            pay|go|cgo|gt|tgo|dgo|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
+            pay|go|cgo|gt|tgo|dgo|cpa|cli-proxy-api|deepseek-pay|opencode-go|commandcode-goat|opendesign-go)
                 PROVIDER_OVERRIDE="$(_provider_alias "$1")"; shift;;
             --model|-model)
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少模型参数###" >&2; exit 64; fi
@@ -3231,16 +3233,16 @@ run_codex() {
                 if [[ $# -lt 2 ]]; then echo "###${_NAME}: ERROR: $1 缺少 run id###" >&2; exit 64; fi
                 RESUME_RUN_ID="$2"; shift 2;;
             --help)
-                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--reasoning-effort LEVEL] [-time DUR]"
+                echo "用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--reasoning-effort LEVEL] [-time DUR]"
                 echo "驱动控制: [--once] [--max-turns N] [--max-runtime DUR] [--stop-file PATH] [--resume RUN_ID]"
-                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go（如 ${_NAME} tgo）。"
+                echo "供应商快捷词: pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI）（如 ${_NAME} tgo）。"
                 echo "位置参数: [供应商] [模型] [强度] 均可省略；支持不完整模型名匹配与过高强度顺延。"
                 echo "模型: 两层默认——显式选途径（快捷词或 CODEX_PROVIDER_ID 环境变量）时优先取 providers.<途径>.default_models.codex，否则优先取 agents.codex.model，缺值回退另一层；--model/CODEX_MODEL 直接覆盖。"
                 echo "恢复: --resume RUN_ID 单独使用时进入原生 Codex TUI 恢复；与 --once/-time/--max-turns 等驱动选项同用时进入 headless exec resume。"
                 echo "不给驱动选项时进入 Codex TUI，给出驱动选项时进入 exec 模式。"
                 exit 0;;
             -*)
-                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo] [MODEL] [STRENGTH] [--model MODEL] [--reasoning-effort LEVEL] [-time 30s]）###" >&2
+                echo "###${_NAME}: ERROR: 未知参数 '$1'（用法: ${_NAME} [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--reasoning-effort LEVEL] [-time 30s]）###" >&2
                 exit 64;;
             *)
                 if (( ${#POSITIONAL[@]} >= 2 )); then
@@ -3359,6 +3361,7 @@ run_codex() {
             opencode-go) _cx_provider_hint=cgo;;
             commandcode-goat) _cx_provider_hint=tgo;;
             opendesign-go) _cx_provider_hint=dgo;;
+            cli-proxy-api|cpa) _cx_provider_hint=cpa;;
         esac
         echo "###${_NAME}: ERROR: 模型 '${MODEL_ID}' 不支持 Codex Responses 协议：${AGENT_MODEL_RESOLVED_CODEX_UNSUPPORTED_REASON:-该模型不支持 /responses}###" >&2
         echo "###${_NAME}: hint: 请改用 'op ${_cx_provider_hint} ${MODEL_ID}'，OpenCode 会按模型能力选择 /chat/completions 或 /messages###" >&2

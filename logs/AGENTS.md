@@ -1771,3 +1771,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## cliproxyapi-providers - final - 2026-12-27 11:26:32 +0800
+- 主任务: 配置 CLIProxyAPI 供应商与个人优化（含多 key、额度查询），新增 agent 供应商 cli-proxy-api 并统一密钥到 env-key.sh
+- 日志文件: logs/v2026122711.txt
+- 文件大小: 10696 bytes
+- 触发原因: 任务完成
+- 关键内容: 9 凭证/46 模型同步；优化会话粘滞与故障转移；额度查询脚本；新增 cli-proxy-api(cpa) 供应商；密钥归 env-key.sh
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

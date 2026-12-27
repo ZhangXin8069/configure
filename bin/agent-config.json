@@ -196,6 +196,95 @@
         "context_window": 1000000
       },
       "models": {}
+    },
+    "cli-proxy-api": {
+      "label": "CLIProxyAPI（nat200 公网/本机统一代理）",
+      "env_key": "CLI_PROXY_API_KEY",
+      "base_url": "https://nat200.natappvip.cc/v1",
+      "anthropic_base_url": "https://nat200.natappvip.cc",
+      "anthropic_auth": "auth_token",
+      "wire_api": "responses",
+      "supports_websockets": false,
+      "opencode_provider_id": "cli-proxy-api",
+      "models_url": "https://nat200.natappvip.cc/v1/models",
+      "models_auth": "bearer",
+      "supported_strengths": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "opencode": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "CLIProxyAPI",
+        "base_url": "https://nat200.natappvip.cc/v1"
+      },
+      "commandcode": {
+        "byok": true,
+        "models_from_cache": true,
+        "context_window": 1000000
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "context_window": 1000000
+        },
+        "deepseek-v4.1-flash[1m]": {
+          "context_window": 1000000
+        },
+        "deepseek-v4-pro": {
+          "context_window": 1000000
+        },
+        "deepseek-v4-flash": {
+          "context_window": 1000000
+        },
+        "deepseek-v4.1-flash-1214": {
+          "context_window": 1000000
+        },
+        "glm-5.3-flash": {
+          "context_window": 1000000
+        },
+        "glm-5.3": {
+          "context_window": 1000000
+        },
+        "kimi-k3": {
+          "context_window": 1048576
+        },
+        "kimi-k2.7-code": {},
+        "qwen3.8-max": {
+          "context_window": 1000000
+        },
+        "qwen3.8-flash": {
+          "context_window": 1000000
+        },
+        "minimax-m3": {
+          "context_window": 1000000
+        },
+        "mimo-v2.5-pro": {},
+        "gpt-6-sol": {
+          "context_window": 1050000
+        },
+        "claude-sonnet-4-6": {
+          "context_window": 1000000
+        },
+        "gpt-5.6-luna": {
+          "context_window": 1050000
+        }
+      },
+      "model_aliases": {
+        "deepseek-flash": "deepseek-v4.1-flash",
+        "ds-flash": "deepseek-v4.1-flash",
+        "deepseek-v4.1": "deepseek-v4.1-flash",
+        "glm": "glm-5.3",
+        "glm-flash": "glm-5.3-flash",
+        "kimi": "kimi-k3",
+        "kimi-code": "kimi-k2.7-code",
+        "qwen-max": "qwen3.8-max",
+        "qwen-flash": "qwen3.8-flash",
+        "minimax": "minimax-m3",
+        "mimo": "mimo-v2.5",
+        "mimo-pro": "mimo-v2.5-pro"
+      }
     }
   },
   "agents": {
@@ -214,7 +303,8 @@
         "deepseek-pay",
         "opencode-go",
         "commandcode-goat",
-        "opendesign-go"
+        "opendesign-go",
+        "cli-proxy-api"
       ]
     },
     "codex": {

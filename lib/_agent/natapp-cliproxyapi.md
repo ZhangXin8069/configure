@@ -16,7 +16,8 @@
 | 隧道本地协议 | `LocalHttps`（natapp.cn 控制台“本地HTTPS”开关） | 2026-12-27 修复期间曾为 `true`，用户随后关闭为 `false`；两种状态脚本均可适配 |
 | CLIProxyAPI 服务 | `cliproxyapi.service`（`systemd --user`） | 工作目录 `~/cliproxyapi`；非 root 可用 `systemctl --user restart cliproxyapi` |
 | CLIProxyAPI 主配置 | `~/cliproxyapi/config.yaml` | `server.host: ""`、`server.port: 8317`、`management.allow-remote: true`、`management.secret-key` 已设置 |
-| 管理 API 鉴权 | `management.secret-key` | 公网未带密钥访问 `/v0/management/config` 返回 `401`；`config.yaml` 在服务启动后保存 bcrypt 哈希，新明文密钥保存在 `~/cliproxyapi/management-key.txt`（权限 `600`），**不入库、不输出** |
+| 管理 API 鉴权 | `management.secret-key` | 公网未带密钥访问 `/v0/management/config` 返回 `401`；`config.yaml` 在服务启动后保存 bcrypt 哈希，明文密钥为 `~/env-key.sh` 的 `CLI_PROXY_MANAGEMENT_KEY`（`env-key.sh` 权限 `600`），**不入库、不输出** |
+| 密钥唯一保存位置 | `~/env-key.sh`（`600`） | 上游供应商 key（opencode-go/commandcode-goat/opendesign-go）与 `CLI_PROXY_API_KEY`、`CLI_PROXY_MANAGEMENT_KEY` 统一由该文件保存；`config.yaml` 受管 `api-keys` 段与 `access.api-keys` 由 `lib/_agent/cliproxyapi-sync.py` 从 `env-key.sh` 同步生成（`config.yaml` 权限 `600`，备份 `600`） |
 | 代理 API key | `access.api-keys` | 属于 CLIProxyAPI 密钥材料，本文不记录值 |
 | 配置脚本 | `lib/_agent/setup-natapp-cliproxyapi.sh` | 只读检查 / 自适应修复 / 幂等更新 `server.tls` / 轮换管理密钥 |
 
@@ -89,6 +90,51 @@ openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
 # 然后把 server.tls.enable 设为 true，cert/key 指向上述路径，并重启用户服务
 ```
 
+## 供应商同步、配置优化与额度查询（2026-12-27）
+
+个人配置由 `lib/_agent/cliproxyapi-sync.py` 维护（脚本不输出任何密钥）：
+
+```bash
+python3 lib/_agent/cliproxyapi-sync.py --apply   # 从 env-key.sh + bin/agent-config.json 同步并重启服务
+python3 lib/_agent/cliproxyapi-sync.py --check   # 只读校验配置/模型清单/鉴权
+python3 lib/_agent/cliproxyapi-sync.py --quota   # 查询额度与用量统计
+```
+
+### 供应商与多 key 映射
+
+脚本读取 `~/env-key.sh` 中所有同名 `export`（包括注释掉的历史 key 变体）作为同一供应商的多把凭证，并按 `bin/agent-config.json` 中本库 agent 供应商的 `base_url`/模型/强度定义生成 `~/cliproxyapi/config.yaml` 的受管 `api-keys.openai-compatibility` 段（`cli-proxy-api` 自身跳过，避免自代理循环）。当前实测覆盖：
+
+| CLIProxyAPI 供应商 | env_key | 凭证数（含注释旧 key） | 备注 |
+|---|---|---|---|
+| `opencode-go` | `OPENCODE_GO_API_KEY` | 5 | 需 `x-opencode-session: cli-proxy-api` 请求头（否则 400 missing x-opencode-session）；当前唯一有可用额度的上游 |
+| `commandcode-goat` | `COMMANDCODE_GOAT_API_KEY` | 2 | 当前 API 端点返回 400 insufficient credits；已配 `request-scoped-errors` 自动降级并冷却 |
+| `opendesign-go` | `OPENDESIGN_GO_API_KEY` | 2 | 当前返回 402 insufficient_balance；已配规则自动降级并冷却 |
+
+- 模型别名由脚本生成：上游模型 id 去掉供应商前缀作为客户端别名（如 `deepseek/deepseek-v4.1-flash` → `deepseek-v4.1-flash`），相同别名跨供应商形成内部池；1M 上下文模型额外生成 `<alias>[1m]` 别名供 Claude Code 使用；当前共 46 个别名。
+- 思考强度 `thinking.levels` 取自模型专属 `supported_strengths` 或供应商 `supported_strengths`（`ultra` 归一为 `max`）；模型列表与上下文优先使用仓库缓存 `data/cache/provider-models/<provider>.json`，静态表为空时在线读取 `models_url`（如 opendesign-go）。
+- 个人优先级 `priority`：`opencode-go=30` > `commandcode-goat=20` > `opendesign-go=10`；高层不可用/冷却时自动降级到下一层。
+- 所有模型设置 `is-compat: true`，并为每个 provider 启用连接池（`connection-pool`：300s/4 连接）。
+
+### 个人体验优化项
+
+| 配置项 | 值 | 理由 |
+|---|---|---|
+| `routing.session-affinity` / `session-affinity-ttl` | `true` / `"24h"` | 同一会话固定上游凭证，提升提示缓存命中与行为稳定性；新会话再轮询 |
+| `observability.logs.debug` | `false` | 关闭 debug 刷屏，避免日志膨胀 |
+| `observability.logs.request-log` | `true` | 记录请求追踪/用量明细，支持管理面板日志与用量统计 |
+| `observability.logs.logs-max-total-size-mb` | `200` | 限制日志总量，避免无限增长 |
+| `observability.usage.usage-statistics-enabled` | `true` | 启用内存用量统计（重启后清零） |
+| `server.shutdown-timeout` | `10` | 退出时等待在途请求 10s 优雅结束 |
+| `api-keys.openai-compatibility` 受管段 | 3 供应商 / 9 凭证 / 46 别名 | 统一入口、多 key 轮询与故障转移 |
+
+### 额度查询
+
+- `opencode-go` 公开额度接口：`GET https://opencode.ai/zen/go/v1/usage`（Bearer `OPENCODE_GO_API_KEY`），返回 `rolling/weekly/monthly` 的 `percent` 与 `resetsAt`；`--quota` 已格式化输出（2026-12-27 实测 rolling 8%、weekly 48%、monthly 24%）。需带普通 User-Agent（脚本使用 `curl/8.18.0`，无 UA 时可能 403）。
+- `commandcode-goat` 与 `opendesign-go` 未发现公开额度 API（常见 `/usage`、`/quota`、`/me`、`/dashboard/billing/*` 均返回 404），额度以各自控制台为准。
+- CLIProxyAPI 用量统计：`GET /v8/management/observability/usage/api-keys`（Bearer `CLI_PROXY_MANAGEMENT_KEY`）按供应商/凭证汇总成功失败与最近请求桶；`--quota` 输出时隐藏凭证 key，只显示 base_url 与计数。
+- 管理面板 `#/quota` 仅展示 OAuth 凭证与已启用配额插件的额度（面板过滤 `claude/codex/antigravity/xai/kimi/devin/copilot/meta/google-ultra/plugin`），不展示 API-key 供应商（`openai-compatibility`）的额度；API-key 供应商请使用 `--quota` 或对应控制台。
+- 实测（2026-12-27）：经 CLIProxyAPI 发起 `deepseek-v4.1-flash` 的 `/v1/chat/completions` 与 `deepseek-v4.1-flash[1m]` 的 `/v1/messages` 均返回 200，路由到 `opencode-go`，用量统计 `success=2`；`x-opencode-session` 由受管 provider `headers` 自动注入。
+
 ## 管理密钥轮换
 
 2026-12-27 原管理密钥因过简单已轮换；后续可用脚本重新生成（不打印密钥值）：
@@ -101,12 +147,13 @@ bash lib/_agent/setup-natapp-cliproxyapi.sh --rotate-management-key
 
 1. 生成 36 字节随机密钥（`secrets.token_urlsafe(36)`，48 字符）；
 2. 备份 `config.yaml`（`.bak.<时间戳>`，权限 `600`），把 `management.secret-key` 替换为新密钥；
-3. 把新密钥明文写入 `~/cliproxyapi/management-key.txt`（权限 `600`，可用 `CLIPROXYAPI_MANAGEMENT_KEY_FILE` 覆盖路径）；
+3. 以原子方式更新 `~/env-key.sh` 中的 `export CLI_PROXY_MANAGEMENT_KEY=...`（权限 `600`，可用 `CLI_PROXY_ENV_KEY_FILE` 覆盖路径）；
 4. 重启 `cliproxyapi.service`：服务启动后把明文哈希为 bcrypt 写回 `config.yaml`；
 5. 验证本地与公网管理 API：未带密钥 `401`，使用新密钥 `Authorization: Bearer <key>` 返回 `200`。
 
-脚本只输出路径与状态，不输出密钥本身。查看新密钥请在本机终端执行 `cat ~/cliproxyapi/management-key.txt`；
-不要把它复制到仓库、日志或聊天记录。备份 `config.yaml.bak.*` 仅含旧密钥的 bcrypt 哈希（非明文），如不再需要可自行清理。
+脚本只输出路径与状态，不输出密钥本身。查看新密钥请在本机终端执行
+`source ~/env-key.sh && printenv CLI_PROXY_MANAGEMENT_KEY`；不要把它复制到仓库、日志或聊天记录。
+`~/cliproxyapi/management-key.txt` 已按“唯一密钥保存位置”约定移除；备份 `config.yaml.bak.*` 仅含旧密钥的 bcrypt 哈希（非明文），如不再需要可自行清理。
 
 ## 验证
 
@@ -137,12 +184,16 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8317/management
 | 公网 `Empty reply from server`（curl 52），本地 HTTPS 报 `wrong version number` | 隧道 `LocalHttps` 与 `server.tls.enable` 不匹配；跑脚本对齐，或在 natapp.cn 切换“本地HTTPS”开关后重跑脚本 |
 | 公网失败、本地 `http://127.0.0.1:8317/management.html` 正常 | 检查 natapp 控制台 `Tunnels` 的 `LocalAddr` 是否为 `127.0.0.1:8317`、`systemctl status natapp`（系统级需 root） |
 | 公网 API 401 | 正常鉴权门；在管理面板输入管理密钥（请求头 `Authorization: Bearer <key>`） |
-| 忘记管理密钥 | 查看 `~/cliproxyapi/management-key.txt`，或执行脚本 `--rotate-management-key` 重新生成 |
+| 忘记管理密钥 | 查看 `~/env-key.sh` 的 `CLI_PROXY_MANAGEMENT_KEY`（`source ~/env-key.sh && printenv CLI_PROXY_MANAGEMENT_KEY`），或执行脚本 `--rotate-management-key` 重新生成 |
 | 管理页 404 | 路径应为 `/management.html`；管理 API 前缀是 `/v0/management` 或 `/v8/management` |
 | 管理页下载超时 | 隧道带宽有限，4 MB 静态页约需数十秒；用 `curl --compressed` 或延长 `-m` |
 | 修改 `config.yaml` 后未生效 | `server.tls` 等监听变更需 `systemctl --user restart cliproxyapi` |
 | `systemctl --user` 报无法连接 bus | 设置 `XDG_RUNTIME_DIR=/run/user/$(id -u)` 后再执行 |
 | `LocalHttps=true` 且使用自签证书 | 脚本生成的 SAN 覆盖域名与 `127.0.0.1`；实测 natapp 本地 TLS 可接受该自签证书 |
+| CLIProxyAPI 上游 400 `missing x-opencode-session` | 确认受管 `opencode-go` provider 带 `headers.x-opencode-session`（运行 `cliproxyapi-sync.py --apply`） |
+| 上游 400 insufficient credits / 402 insufficient_balance | 供应商余额不足；已配 `request-scoped-errors` 自动 `continue-and-cooldown` 降级，或改用其他上游/充值 |
+| 模型请求偶发选中余额不足供应商 | 检查 `priority`（opencode-go 30 > commandcode-goat 20 > opendesign-go 10）；高层冷却时自动降级 |
+| `--quota` 查 opencode-go 返回 403 | 确认请求带普通 User-Agent（脚本已带 `curl/8.18.0`） |
 
 ## 安全边界
 
@@ -157,8 +208,26 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8317/management
 - 当前 `~/cliproxyapi/certs/` 保存修复尝试生成的自签证书；`LocalHttps=false` 时不被使用，脚本在
   再次需要 HTTPS 时会校验/复用或重建，不属敏感材料之外的机密（私钥权限 `600`）。
 
+## 本库 agent 的 `cli-proxy-api` 供应商（快捷词 `cpa`）
+
+`bin/agent-config.json` 新增供应商 `cli-proxy-api`（`label: CLIProxyAPI`，快捷词 `cpa`）：
+
+| 项 | 值 |
+|---|---|
+| key 环境变量 | `CLI_PROXY_API_KEY`（保存在 `~/env-key.sh`） |
+| `base_url` | `https://nat200.natappvip.cc/v1` |
+| `anthropic_base_url` | `https://nat200.natappvip.cc`（`anthropic_auth: auth_token`） |
+| `wire_api` | `responses` |
+| OpenCode provider id | `cli-proxy-api`（自定义 `@ai-sdk/openai-compatible`，`base_url` 同上） |
+| 默认模型（`agent-custom.json.refer`） | claude `deepseek-v4.1-flash[1m]`；opencode `cli-proxy-api/deepseek-v4.1-flash`；codex/cm `deepseek-v4.1-flash` |
+| cm | BYOK（`commandcode.byok=true`，`models_from_cache=true`），`cm cpa` 使用 `cli-proxy-api/<model>` |
+| 静态模型/别名 | `deepseek-v4.1-flash`、`deepseek-v4.1-flash[1m]`、`deepseek-v4-pro`、`deepseek-v4-flash`、`glm-5.3-flash`、`kimi-k3`、`qwen3.8-max`、`minimax-m3`、`gpt-6-sol`、`claude-sonnet-4-6` 等；动态模型目录从 `/v1/models` 刷新 |
+
+`cl cpa` 直连 `https://nat200.natappvip.cc/v1/messages`，`co cpa` 直连 `/v1/responses`（均不启动本地协议桥）；`op cpa` 通过自定义 OpenAI 兼容 provider 访问 `/v1/chat/completions`。Unix 与 Windows 启动器均接受快捷词 `cpa` 与完整名 `cli-proxy-api`。
+
 ## 相关文件
 
 - `lib/_agent/setup-natapp-cliproxyapi.sh`：检查/自适应配置/管理密钥轮换脚本（`bash -n` 通过）。
+- `lib/_agent/cliproxyapi-sync.py`：供应商多 key 同步、个人配置优化、校验与额度查询脚本（`python3 -m py_compile` 通过）。
 - `lib/_agent/AGENTS.md`：目录索引。
 - `lib/_agent/setup.md`：agent 启动器配置总入口（含本主题快速入口）。
