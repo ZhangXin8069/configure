@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-27 12:18:15 +0800
+批次: dev78
+主任务: dev78 打标与推送（natapp/CLIProxyAPI 与 cli-proxy-api/opencode-zen 供应商）
+触发原因: 阶段成果
+摘要: dev78 tag + push；目标 3849d971；远程对象一致
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — dev78 打标与推送
+- 目标: 为 natapp/CLIProxyAPI 公网管理修复、CLIProxyAPI 多供应商同步与 cli-proxy-api/opencode-zen 供应商接入创建开发快照标签并同步远程
+- 命令/操作: `tag-baseline.sh --latest`（dev77）；`git log dev77..HEAD` 与 `git diff dev77..HEAD --stat`；`tag-chain.sh --check --remote origin`；`git push origin main`（Everything up-to-date）；`git tag -a dev78 -m "follow dev77, ...; [claude code]."`；`git push origin dev78`
+- 关键输出: 基线 dev77；dev77..HEAD 共 5 个提交（5bec73c6、6960d672、82779e7f、b7b53a43、3849d971）；标签对象 `4e812e3d120c6d3ec98e068c3cd3f6082c9ef5c7`，peeled commit `3849d97173378b4519ee4e4e958ac7b53452ccce`（= 本地 HEAD，= origin/main）；`* [new tag] dev78 -> dev78`
+- 退出码: 0
+- 证据与判断: 远程 tag 对象与 peeled commit 与本地一致；链自检剩余既存问题 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签
+
+## 验证与证据
+- 测试/检查: `git ls-remote origin refs/tags/dev78 refs/tags/dev78^{} refs/heads/main`；`tag-chain.sh --check --remote origin`
+- 结果: 远程分支与标签对象一致；链自检仅报告既存 `bug2`/`dev76` 问题
+- 未验证项: 无
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本日志
+- 产物: 注释标签 `dev78`
+- 未改动范围: 代码、配置与远程历史
+
+## 用户输入指令
+push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev78 已创建并推送
+
+- 类型/编号: dev78（dev 开发快照，接 tagger 时间基线 dev77）
+- 标签消息: follow dev77, 1. 新增 natapp+CLIProxyAPI 公网管理修复脚本与经验手册，支持 LocalHttps 自适应、自签证书与管理密钥轮换并将 CLI_PROXY_API_KEY/CLI_PROXY_MANAGEMENT_KEY 统一写入 ~/env-key.sh; 2. 新增 CLIProxyAPI 配置同步、检查与额度查询脚本，同步 4 家供应商 14 个凭证 57 个模型别名并启用会话粘滞、故障转移、请求日志与用量统计; 3. 新增 agent 供应商 cli-proxy-api（快捷词 cpa）与 opencode-zen（快捷词 zen，key 缺失回退 cgo 的 OPENCODE_GO_API_KEY），贯通 cl/op/co/cm、Unix/Windows 与 OpenCode V2; 4. 接入 OpenCode Zen 免费模型（deepseek-v4.1-flash-free 等）并修复 cpa 模型模糊回退; 5. 补充 Windows htop/pstop 归档、相关测试与 AGENTS 文档; [claude code].
+- 目标提交: 3849d971（HEAD，origin/main 已同步）
+- 验证: 远程 `refs/tags/dev78` 对象一致，peeled commit 与本地 HEAD 一致
+- 备注: `tag-chain.sh --check --remote origin` 仍报告既存 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签
+--- report end ---

@@ -1789,3 +1789,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## dev78 - stage - 2026-12-27 12:18:15 +0800
+- 主任务: dev78 打标与推送（natapp/CLIProxyAPI 与 cli-proxy-api/opencode-zen 供应商）
+- 日志文件: logs/v202612271218.txt
+- 文件大小: 3019 bytes
+- 触发原因: 阶段成果
+- 关键内容: dev78 tag + push；目标 3849d971；远程对象一致
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
