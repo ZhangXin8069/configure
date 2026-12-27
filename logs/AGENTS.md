@@ -1762,3 +1762,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## natapp-cliproxyapi - final - 2026-12-27 10:27:19 +0800
+- 主任务: 排查 nat200.natappvip.cc 公网管理页失败，修复 natapp+CLIProxyAPI 协议匹配、轮换管理密钥并写入 lib/_agent 脚本与经验
+- 日志文件: logs/v2026122710.txt
+- 文件大小: 8838 bytes
+- 触发原因: 任务完成
+- 关键内容: 修复公网管理页 200；自适应 LocalHttps 对齐；轮换管理密钥；新增 lib/_agent 脚本与经验文档
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

@@ -211,3 +211,18 @@ Windows 只能在 PowerShell/cmd 环境做真实运行验证；Unix 主机可对
 4. 用 `co go --once`、`cm --once --max-turns 1` 等最小组合验证单个途径。
 5. 查看 `data/runs/<run-id>/manifest.env` 与 `events.jsonl`。
 6. secure 入口失败时设置对应的 `*_BIN` 覆盖过期路径。
+
+## natapp + CLIProxyAPI 公网代理与管理
+
+CLIProxyAPI 通过 natapp 隧道提供公网代理与管理面板时，natapp 控制台的“本地HTTPS”开关必须与
+CLIProxyAPI 的 `server.tls.enable` 一致；完整故障根因、验证与安全边界见
+[`natapp-cliproxyapi.md`](natapp-cliproxyapi.md)。
+
+```bash
+bash lib/_agent/setup-natapp-cliproxyapi.sh --check
+bash lib/_agent/setup-natapp-cliproxyapi.sh
+bash lib/_agent/setup-natapp-cliproxyapi.sh --rotate-management-key
+```
+
+脚本不输出 natapp `authtoken` 或 CLIProxyAPI 密钥；轮换后的管理密钥明文只保存在本机
+`~/cliproxyapi/management-key.txt`（权限 `600`）。

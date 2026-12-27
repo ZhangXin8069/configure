@@ -1,0 +1,94 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-27 10:27:19 +0800
+批次: natapp-cliproxyapi
+主任务: 排查 nat200.natappvip.cc 公网管理页失败，修复 natapp+CLIProxyAPI 协议匹配、轮换管理密钥并写入 lib/_agent 脚本与经验
+触发原因: 任务完成
+摘要: 修复公网管理页 200；自适应 LocalHttps 对齐；轮换管理密钥；新增 lib/_agent 脚本与经验文档
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 解除 Bash 工具挂起（~/.bashrc）
+- 目标: 排查所有 Bash 调用挂起导致无法探测服务。
+- 命令/操作: 读取 ~/.bashrc 发现第 1 行为裸路径 /home/zhangxin/miniforge3/bin/zsh；经用户显式确认后改为注释行。
+- 关键输出: 修改后 `echo probe-after-fix; pwd` 返回 probe-after-fix 与 /home/zhangxin/configure。
+- 退出码: 0
+- 证据与判断: bash -l → ~/.profile → ~/.bashrc 执行交互式 zsh 不返回；注释后恢复。
+
+### S2 — 诊断公网管理 URL 失败
+- 目标: 定位 https://nat200.natappvip.cc/management.html#/quota 失败原因。
+- 命令/操作: curl 公网/本地管理页；解析 natapp 本地控制台 http://127.0.0.1:4040/http/in 内嵌 JSON；curl -k https://127.0.0.1:8317；ss -tlnp；systemctl status。
+- 关键输出: 公网 `curl: (52) Empty reply from server`（TLS 握手成功、HTTP 无响应）；本地 `http://127.0.0.1:8317/management.html` → 200（4101385 bytes）；本地 HTTPS → `TLS connect error ... wrong version number`；natapp 控制台显示 LocalAddr=127.0.0.1:8317、LocalHttps=true；natapp.service 与 cliproxyapi.service 均 active。
+- 退出码: 基线 `setup-natapp-cliproxyapi.sh --check` exit=1（7 项 FAIL）
+- 证据与判断: natapp 隧道“本地HTTPS”=true 时客户端用 TLS 访问本地 8317，而 CLIProxyAPI 为明文 HTTP，本地 TLS 握手失败导致 natapp 返回空响应。
+
+### S3 — 修复并验证公网管理页
+- 目标: 使 natapp 隧道与 CLIProxyAPI 本地协议一致。
+- 命令/操作: 编写 lib/_agent/setup-natapp-cliproxyapi.sh（--check / 默认 --apply 自适应 LocalHttps 对齐 server.tls / --rotate-management-key）。首次 apply 曾开启自签 TLS（SAN nat200.natappvip.cc,localhost,127.0.0.1），公网页一度 200；用户随后在 natapp.cn 关闭“本地HTTPS”，再次 apply 将 server.tls.enable 改回 false，config.yaml 恢复为修复前内容（diff 与修复前备份一致）。
+- 关键输出: `bash lib/_agent/setup-natapp-cliproxyapi.sh --check` 最终全部 PASS、exit=0：本地 HTTP 管理页 200；公网管理页 200（sha256 63930daf9177…）；未带密钥访问 /v0/management/config → 401；natapp LocalHttps=0；natapp.service active。
+- 退出码: 0
+- 证据与判断: 协议一致性修复完成，本地/公网/API 鉴权均实测通过。
+
+### S4 — 轮换 CLIProxyAPI 管理密钥
+- 目标: 原管理密钥过简单，重新生成强随机密钥。
+- 命令/操作: `bash lib/_agent/setup-natapp-cliproxyapi.sh --rotate-management-key`
+- 关键输出: PASS 本地管理 API 未带密钥 401；PASS 本地使用新密钥 200；PASS 公网未带密钥 401；PASS 公网使用新密钥 200；新密钥明文保存在 /home/zhangxin/cliproxyapi/management-key.txt（权限 600，49 bytes）；config.yaml 重启后保存 bcrypt 哈希（len 60，$2 前缀）；脚本未输出密钥值。
+- 退出码: 0
+- 证据与判断: 密钥轮换成功且鉴权门有效；natapp authtoken 与 CLIProxyAPI 密钥均未写入仓库、日志或输出。
+
+### S5 — 经验与脚本归档及仓库验证
+- 目标: 相关配置脚本与经验写入 lib/_agent（格式参考其他 lib/_*）。
+- 命令/操作: 新增 lib/_agent/setup-natapp-cliproxyapi.sh、lib/_agent/natapp-cliproxyapi.md；更新 lib/_agent/AGENTS.md、lib/_agent/setup.md、lib/AGENTS.md；运行校验。
+- 关键输出: `bash -n` PASS；`form-audit.sh --root . --strict --quiet` exit=0；`form-snapshot-verify.sh --quiet` exit=0；`tools/configure-check.sh` exit=0；`form-data-tracking-check.sh --root . --quiet` exit=0；`git diff --check` PASS；密钥模式扫描无命中。
+- 退出码: 0
+- 证据与判断: 仓库格式、快照与数据边界检查均通过；改动仅限本任务文件。
+
+## 验证与证据
+- 测试/检查: bash -n lib/_agent/setup-natapp-cliproxyapi.sh；setup-natapp-cliproxyapi.sh --check；--rotate-management-key 校验；form-audit；form-snapshot-verify；tools/configure-check.sh；form-data-tracking-check.sh；git diff --check；密钥模式扫描
+- 结果: 全部 exit=0 / PASS
+- 未验证项: 浏览器端交互输入新管理密钥的页面操作（需用户自行完成）；natapp 控制台内部配置仅通过本地控制台状态确认
+
+## 变更与产物
+- 文件: lib/_agent/setup-natapp-cliproxyapi.sh（新增）、lib/_agent/natapp-cliproxyapi.md（新增）、lib/_agent/AGENTS.md、lib/_agent/setup.md、lib/AGENTS.md
+- 产物: ~/cliproxyapi/management-key.txt（600）、~/cliproxyapi/certs/server.crt 与 server.key（当前未启用）、~/cliproxyapi/config.yaml.bak.*（600）；~/.bashrc 第 1 行注释（仓库外，经用户确认）
+- 未改动范围: CLIProxyAPI config.yaml 最终内容与修复前一致；未修改 natapp systemd 单元；未提交任何密钥
+
+## 风险、限制与下一步
+- 风险: CLIProxyAPI 维持明文 HTTP 监听 :8317（与改前一致，公网由 natapp 提供 HTTPS）；management.allow-remote=true，公网管理 API 由强管理密钥保护；旧管理密钥已失效
+- 阻塞: 无
+- 下一步: 打开 https://nat200.natappvip.cc/management.html#/quota 输入新密钥（本机执行 cat ~/cliproxyapi/management-key.txt 获取，勿复制到聊天/仓库）；若以后在 natapp.cn 切换“本地HTTPS”，重跑 setup-natapp-cliproxyapi.sh 自动对齐
+
+## 用户输入指令
+- 我在本环境下使用'natapp'和'CLIProxyAPI'来实现公网代理与管理,但"https://nat200.natappvip.cc/management.html#/quota"失败
+- 相关配置脚本与经验写入"lib/_agent",格式参考其他"lib_**"
+- 汇报进度
+- 不要将natapp的"authtoken"泄露
+- 也不要将cli-proxy-api中的密钥泄露
+- 注意:我已经将natapp的"本地Https"关闭
+- 重新生产cli-proxy-api的管理密钥,原来的太简单了
+
+## Agent 全文报告
+--- report begin ---
+✓ 任务完成（finished）
+
+改动内容
+- 修复 ~/.bashrc 第 1 行裸路径导致的 Bash 初始化挂起（经你确认后注释）。
+- 根因：natapp 隧道“本地HTTPS”(LocalHttps=true) 用 TLS 访问 127.0.0.1:8317，而 CLIProxyAPI 为明文 HTTP，本地 TLS 握手失败导致公网空响应；你在 natapp.cn 关闭“本地HTTPS”后，已将 CLIProxyAPI 恢复为明文 HTTP（config.yaml 与修复前一致）。
+- 新增 lib/_agent/setup-natapp-cliproxyapi.sh：--check 只读检查；默认按 natapp LocalHttps 自动对齐 CLIProxyAPI server.tls（=1 时生成自签证书并开启 TLS，=0 时关闭）；--rotate-management-key 轮换管理密钥。
+- 新增经验文档 lib/_agent/natapp-cliproxyapi.md，并更新 lib/_agent/AGENTS.md、lib/_agent/setup.md、lib/AGENTS.md。
+- 已按你要求轮换 CLIProxyAPI 管理密钥：新明文只写入 ~/cliproxyapi/management-key.txt（权限 600），config.yaml 仅存 bcrypt 哈希；脚本、文档与日志均不输出密钥；natapp authtoken 未写入仓库或日志。
+
+推理依据
+- 证据链：公网 curl 52 Empty reply（TLS 握手成功）；本地 http 管理页 200；本地 https 报 wrong version number；natapp 本地控制台显示 LocalAddr=127.0.0.1:8317 及 LocalHttps 状态；natapp 与 CLIProxyAPI 服务均 active。
+- natapp 的“本地HTTPS”是隧道属性，决定 natapp→本地这一跳协议，必须与 server.tls.enable 一致。
+
+验证结果
+- bash lib/_agent/setup-natapp-cliproxyapi.sh --check → 全部 PASS（exit=0）：本地/公网 /management.html 均为 200 且内容哈希一致；公网无密钥访问 /v0/management/config → 401。
+- 密钥轮换后：本地与公网管理 API 无密钥 401、使用新密钥 200（不打印密钥）。
+- bash -n PASS；form-audit --strict --quiet、form-snapshot-verify --quiet、tools/configure-check.sh、form-data-tracking-check.sh、git diff --check 均 exit=0；密钥模式扫描无命中。
+
+后续步骤
+- 浏览器打开 https://nat200.natappvip.cc/management.html#/quota，在面板输入新管理密钥（本机终端执行 `cat ~/cliproxyapi/management-key.txt` 查看，勿复制到聊天/仓库）。
+- 若以后在 natapp.cn 切换“本地HTTPS”开关，执行 `bash lib/_agent/setup-natapp-cliproxyapi.sh` 自动对齐。
+- 说明：~/cliproxyapi/certs/ 保留本次尝试生成的自签证书（当前未启用）；~/cliproxyapi/config.yaml.bak.*（权限 600）含旧密钥哈希备份，可按需自行清理。
+--- report end ---

@@ -28,7 +28,7 @@
 
 | 目录 | 用途 |
 |---|---|
-| `_agent/` | `cl/cls/op/ops/co/cos` 配置分层、密钥、派发、运行状态 |
+| `_agent/` | `cl/cls/op/ops/co/cos` 配置分层、密钥、派发、运行状态；CLIProxyAPI + natapp 公网代理管理脚本与经验 |
 | `_clash/` | Clash 离线归档、解压检查和代理启用边界 |
 | `_claude-code/` | Claude Code / cc-switch 安装、配置、离线下载和卸载 |
 | `_codex/` | Codex CLI 安装、配置、provider 协议与认证 |
