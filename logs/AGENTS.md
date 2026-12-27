@@ -1798,3 +1798,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## git-remote-target - final - 2026-12-27 12:40:24 +0800
+- 主任务: 排查并修复 g**.sh 的 -t gitee.com 仍指向 gitlab.itp.ac.cn 的异常
+- 日志文件: logs/v2026122712.txt
+- 文件大小: 8063 bytes
+- 触发原因: 任务完成
+- 关键内容: 修复远程目标临时映射覆盖 pushurl/.gitmodules；修正 ggitee/git_init 的 Gitee 地址；修复 submodule 脚本 -t 参数吞参；测试与门禁通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

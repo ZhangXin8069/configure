@@ -188,13 +188,28 @@ _git_remote_target_add_configured_url_mappings() {
     local url
     local rewritten
 
+    local worktree_root
+    local -a gitmodules_urls=()
+    worktree_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+    if [[ -n "${worktree_root}" && -f "${worktree_root}/.gitmodules" ]]; then
+        while IFS= read -r -d '' record; do
+            gitmodules_urls+=("${record}")
+        done < <(git config --file "${worktree_root}/.gitmodules" --null --get-regexp '^submodule\..*\.url$' 2>/dev/null || true)
+    fi
+
     while IFS= read -r -d '' record; do
         [[ "${record}" == *$'\n'* ]] || continue
         url=${record#*$'\n'}
         if rewritten=$(_git_remote_target_rewrite_url "${url}" "${target}"); then
             _git_remote_target_add_mapping "url.${rewritten}.insteadOf" "${url}"
         fi
-    done < <(git config --null --get-regexp '^(remote|submodule)\..*\.url$' 2>/dev/null || true)
+    done < <(
+        git config --null --get-regexp '^(remote|submodule)\..*\.url$' 2>/dev/null || true
+        git config --null --get-regexp '^remote\..*\.pushurl$' 2>/dev/null || true
+        if (( ${#gitmodules_urls[@]} > 0 )); then
+            printf '%s\0' "${gitmodules_urls[@]}"
+        fi
+    )
 }
 
 _git_remote_target_apply() {

@@ -139,6 +139,51 @@ _test_same_target_reapply_discovers_new_remotes() {
     )
 }
 
+
+_test_pushurl_and_gitmodules_override() {
+    local repo="${TEST_DIR}/pushurl-repo"
+    local fake_ssh="${TEST_DIR}/fake-ssh-pushurl"
+    local ssh_log="${TEST_DIR}/pushurl-ssh.log"
+    local child_url='ssh://git@legacy.example.invalid:2222/owner/child.git'
+    local push_url='ssh://git@legacy.example.invalid:2222/owner/push.git'
+
+    git init -q -b main "${repo}"
+    git -C "${repo}" remote add origin git@gitlab.itp.ac.cn:owner/repo.git
+    git -C "${repo}" remote add push-origin https://legacy.example.invalid/owner/base.git
+    git -C "${repo}" remote set-url --push push-origin "${push_url}"
+    git -C "${repo}" config -f .gitmodules submodule.child.path child
+    git -C "${repo}" config -f .gitmodules submodule.child.url "${child_url}"
+    printf '%s\n' \
+        '#!/usr/bin/env bash' \
+        'printf "%s\n" "$*" >> "${SSH_CAPTURE:?}"' \
+        'exit 1' >"${fake_ssh}"
+    chmod +x "${fake_ssh}"
+
+    (
+        cd "${repo}"
+        _git_remote_target_apply gitee.com >/dev/null
+        [[ "$(git remote get-url origin)" == git@gitee.com:owner/repo.git ]] \
+            || _fail "origin did not switch to gitee.com"
+        [[ "$(git remote get-url push-origin)" == https://gitee.com/owner/base.git ]] \
+            || _fail "fetch URL did not switch to gitee.com"
+        [[ "$(git remote get-url --push push-origin)" == ssh://git@gitee.com:2222/owner/push.git ]] \
+            || _fail "custom pushurl was not rewritten to gitee.com with port preserved"
+        [[ "$(git config -f .gitmodules submodule.child.url)" == "${child_url}" ]] \
+            || _fail "temporary target mapping modified .gitmodules"
+        [[ "$(git config --get-all 'url.ssh://git@gitee.com:2222/owner/child.git.insteadOf')" == "${child_url}" ]] \
+            || _fail ".gitmodules URL mapping was not registered temporarily"
+        set +e
+        GIT_SSH_COMMAND="${fake_ssh}" SSH_CAPTURE="${ssh_log}" GIT_TERMINAL_PROMPT=0 \
+            git ls-remote "${child_url}" >"${TEST_DIR}/pushurl-ssh-transport.log" 2>&1
+        set -e
+    )
+
+    grep -Fq 'git@gitee.com' "${ssh_log}" \
+        || _fail ".gitmodules URL did not route to gitee.com"
+    grep -Fq -- '-p 2222' "${ssh_log}" \
+        || _fail "custom port from .gitmodules URL was not preserved"
+}
+
 _test_configured_url_controls_transport() {
     local repo="${TEST_DIR}/transport-repo"
     local omitted_repo="${TEST_DIR}/transport-omitted-repo"
@@ -219,6 +264,7 @@ main() {
     _test_url_rewrite_is_temporary
     _test_reapply_and_existing_config
     _test_same_target_reapply_discovers_new_remotes
+    _test_pushurl_and_gitmodules_override
     _test_configured_url_controls_transport
     _test_bare_target_overrides_configured_url
     _test_omitted_target_overrides_configured_url

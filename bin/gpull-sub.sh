@@ -63,6 +63,7 @@ while (( $# > 0 )); do
                 _TARGET=${_GIT_REMOTE_DEFAULT_TARGET}
             fi
             _git_remote_target_validate "${_TARGET}" || exit $?
+            continue
             ;;
         --target=*|-t=*)
             _TARGET=${1#*=}

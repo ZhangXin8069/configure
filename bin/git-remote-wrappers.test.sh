@@ -61,6 +61,22 @@ _test_base_cli_contract() {
     done
 }
 
+
+_test_target_option_preserves_following_option() {
+    local repo="${TEST_DIR}/parse-repo"
+    local script
+    local log
+
+    git init -q -b main "${repo}"
+    for script in gpull-sub.sh gback-sub.sh; do
+        log="${TEST_DIR}/${script}.target-parse.log"
+        (cd "${repo}" && bash "${_PATH}/${script}" -t gitee.com --help) >"${log}" 2>&1 \
+            || _fail "${script} -t gitee.com --help failed"
+        grep -Fq -- '-t, --target' "${log}" \
+            || _fail "${script} swallowed --help after -t value"
+    done
+}
+
 main() {
     local bin="${TEST_DIR}/configure/bin"
     local call_log="${TEST_DIR}/calls.log"
@@ -71,6 +87,7 @@ main() {
 
     mkdir -p "${TEST_DIR}"
     _test_base_cli_contract
+    _test_target_option_preserves_following_option
 
     mkdir -p "${bin}" "${TEST_DIR}/configure/.git" \
         "${TEST_DIR}/MyQCD/.git" "${TEST_DIR}/PyQCD/.git" "${TEST_DIR}/PyQCU/.git"

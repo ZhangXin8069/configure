@@ -53,14 +53,15 @@ EOF
 EOF
 }
 
+# ===== 提前处理帮助，避免缺少可选依赖时 --help 不可用 =====
+for _arg in "$@"; do
+    case "${_arg}" in
+        -h|--help) _usage; exit 0 ;;
+    esac
+done
+
 # ===== 依赖检查 =====
 command -v git >/dev/null || { echo "ERROR: git 未安装"; exit 1; }
-command -v git-filter-repo >/dev/null || {
-    echo "ERROR: 未找到 git-filter-repo。安装方式："
-    echo "  pip install git-filter-repo"
-    echo "  或 brew install git-filter-repo"
-    exit 1
-}
 
 # ===== 仓库根 =====
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
@@ -348,6 +349,14 @@ if (( DRY == 1 )); then
     echo "###${_NAME} done......:$(date "+%Y-%m-%d-%H-%M-%S")###"
     exit 0
 fi
+
+# ===== 重写依赖检查（dry-run 与参数校验不需要 filter-repo） =====
+command -v git-filter-repo >/dev/null || {
+    echo "ERROR: 未找到 git-filter-repo。安装方式："
+    echo "  pip install git-filter-repo"
+    echo "  或 brew install git-filter-repo"
+    exit 1
+}
 
 # ===== 二次确认 =====
 if (( YES == 0 )); then

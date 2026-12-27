@@ -1,0 +1,73 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-27 12:40:24 +0800
+批次: git-remote-target
+主任务: 排查并修复 g**.sh 的 -t gitee.com 仍指向 gitlab.itp.ac.cn 的异常
+触发原因: 任务完成
+摘要: 修复远程目标临时映射覆盖 pushurl/.gitmodules；修正 ggitee/git_init 的 Gitee 地址；修复 submodule 脚本 -t 参数吞参；测试与门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 排查异常来源
+- 目标: 复现并定位本库 `g**.sh` 使用 `-t gitee.com` 时仍出现 `gitlab.itp.ac.cn` 的原因。
+- 命令/操作: 检查 `_git_remote_target.sh`、`gpush/gpull/gback/grm-ignore`、`gpull-sub/gback-sub` 及 `zg-*`/`gz-*` 包装器；用临时仓库与 fake ssh 做 URL 矩阵和实际传输探测；核对历史提交与 form 快照。
+- 关键输出: 标准 SSH/HTTPS URL（含自定义端口与 userinfo）在 `gpush/gpull/gback` 等脚本中实际经 `insteadOf` 重写到 `gitee.com`；但 `_git_remote_target_add_configured_url_mappings` 只读取 `.git/config` 的 `remote|submodule.*.url`，未读取 `remote.*.pushurl` 与工作区 `.gitmodules` 中的子模块 URL；`ggitee.sh/.bat` 的 Gitee 项目页、`git_init.sh` 的 Gitee sshkeys/ssh 验证均硬编码为 `gitlab.itp.ac.cn`（历史全局替换遗留，快照原件为 `gitee.com`）；`gpull-sub.sh`/`gback-sub.sh` 的 `-t` 分支在通用 `shift` 前额外 shift，导致 `-t gitee.com --dry-run/--help` 的后续选项被吞；`grm-ignore.sh` 在参数校验前强制依赖 `git-filter-repo`，使 `--help` 与非法 target 检查失败。
+- 退出码: 探测与对比命令完成
+- 证据与判断: 异常的直接来源是 Gitee 相关脚本与文档仍指向 `gitlab.itp.ac.cn`，以及目标层未覆盖所有配置 URL；已按根因逐项修复。
+
+### S2 — 实施修复
+- 目标: 让所有 `-t gitee.com` 调用只访问 `gitee.com`，并恢复 Gitee 专用入口与提示。
+- 命令/操作: 更新 `bin/_git_remote_target.sh`（追加读取 `remote.*.pushurl` 与工作区 `.gitmodules` 的 NUL 分隔 URL 记录，生成临时映射，保留协议/用户/端口/路径且不改写配置）；更新 `bin/ggitee.sh`、`bin/ggitee.bat` 为 `https://gitee.com/zhangxin8069/projects`；更新 `bin/git_init.sh` 的 Gitee 公钥地址与 `ssh -T git@gitee.com` 提示；在 `bin/gpull-sub.sh`、`bin/gback-sub.sh` 的 `-t|--target` 分支加 `continue`；调整 `bin/grm-ignore.sh` 将帮助处理提前、把 `git-filter-repo` 检查移到 dry-run 出口之后；同步 `bin/AGENTS.md`。
+- 关键输出: 所有改动通过 `bash -n`；`bin/ggitee.sh --help` 输出 Opening `https://gitee.com/zhangxin8069/projects`。
+- 退出码: 0
+- 证据与判断: `.gitmodules` 中的 `ssh://git@legacy.example.invalid:2222/owner/child.git` 经 fake ssh 验证被重写到 `git@gitee.com` 且保留 `-p 2222`；`.gitmodules` 文件本身保持原 URL 不变。
+
+### S3 — 回归测试与仓库门禁
+- 目标: 验证修复无回归且满足仓库约束。
+- 命令/操作: 运行 `bash bin/_git_remote_target.test.sh`、`bash bin/git-remote-wrappers.test.sh`、`bash bin/gpush.test.sh`、`bash bin/gpull.test.sh`、`bash bin/gback.test.sh`、`bash bin/gpull-sub.test.sh`、`bash bin/gback-sub.test.sh`、`bash bin/zg-all-pull.test.sh`、`bash bin/zg-all-back.test.sh`、`bash bin/zg-all-pull-sub.test.sh`、`bash bin/zg-all-back-sub.test.sh`、`bash bin/gz-all-push.test.sh`；在 configure 仓库安全执行 `gpull-sub.sh -t gitee.com --dry-run`、`gback-sub.sh -t gitee.com --dry-run`、`grm-ignore.sh -t gitee.com -n`；运行 form-audit、form-snapshot-verify、tools/configure-check.sh、form-data-tracking-check.sh 与 `git diff --check`。
+- 关键输出: 全部测试 exit=0；`Remote target: gitee.com` 正常输出，dry-run 模式生效；`grm-ignore.sh -n` 输出“未执行历史重写、推送或 GC”；form-audit/snapshot/configure-check/data-tracking 均 exit=0。
+- 退出码: 0
+- 证据与判断: 修复后的目标重写与参数解析测试通过；仓库格式/快照/数据边界/大文件约束满足。
+
+## 验证与证据
+- 测试/检查: 上述 11 个 Git 相关测试脚本、安全模式手动检查、bash -n、form-audit、form-snapshot-verify、tools/configure-check.sh、form-data-tracking-check.sh、git diff --check
+- 结果: 全部通过（exit=0）；`form-audit` 与 `configure-check` 无 error（configure-check 仅既有 plugins 索引 WARN）
+- 未验证项: `bin/grm-ignore.test.sh` 需要本机未安装的 `git-filter-repo`，未能执行完整历史重写测试；未实际向 gitee.com 执行网络推送（使用 fake ssh 与目标 get-url/传输参数验证）
+
+## 变更与产物
+- 文件: bin/_git_remote_target.sh、bin/_git_remote_target.test.sh、bin/git-remote-wrappers.test.sh、bin/ggitee.sh、bin/ggitee.bat、bin/git_init.sh、bin/gpull-sub.sh、bin/gback-sub.sh、bin/grm-ignore.sh、bin/AGENTS.md、logs/v2026122712.txt（日志）与 logs/AGENTS.md（索引）
+- 产物: 无运行时配置变更
+- 未改动范围: 未修改 ddocker.*（其 gitlab.itp.ac.cn 为 configure 仓库 raw 文档地址）；未修改任何密钥或本机服务
+
+## 风险、限制与下一步
+- 风险: `git-filter-repo` 缺失环境下 `grm-ignore.sh` 仅能进行参数校验与 dry-run，实际历史重写需安装依赖
+- 阻塞: 无
+- 下一步: 在真实推送目标上执行 `gpush.sh -t gitee.com` 或 `gpull.sh -t gitee.com` 前可用 `git remote get-url`/`Remote target` 输出确认目标；如需处理 `.gitmodules` 变更请使用 `gpull-sub`/`gback-sub` 并检查目标输出
+
+## 用户输入指令
+- "使用本库的g**.sh[git系列脚本]的'-t'功能时,出现'-t gitee.com'时调用'gitlab.itp.ac.cn'接口的异常现象"
+
+## Agent 全文报告
+--- report begin ---
+完成（finished）
+
+改动内容
+- 修复 `bin/_git_remote_target.sh`：除 `remote/submodule.*.url` 外，同时读取 `remote.*.pushurl` 与工作区 `.gitmodules` 的 `submodule.*.url`，生成临时 `insteadOf` 映射，保留协议/用户/端口/路径且不改写 Git 配置或 `.gitmodules`。
+- 修复 `bin/ggitee.sh` 与 `bin/ggitee.bat`：Gitee 项目页恢复为 `https://gitee.com/zhangxin8069/projects`。
+- 修复 `bin/git_init.sh`：Gitee 公钥地址恢复为 `https://gitee.com/profile/sshkeys`，验证提示恢复为 `ssh -T git@gitee.com`。
+- 修复 `bin/gpull-sub.sh` 与 `bin/gback-sub.sh`：`-t|--target` 分支加入 `continue`，不再吞掉紧随其后的 `--help`/`--dry-run` 等参数。
+- 调整 `bin/grm-ignore.sh`：`--help` 提前处理，`git-filter-repo` 依赖检查移至 dry-run 出口后，使参数校验/预览不依赖该工具。
+- 补充回归测试：`bin/_git_remote_target.test.sh` 覆盖 `pushurl`、`.gitmodules` 与 `gitee.com` 传输；`bin/git-remote-wrappers.test.sh` 覆盖 `-t gitee.com --help` 参数保留；同步 `bin/AGENTS.md`。
+
+推理依据
+- 主 Git 脚本的标准 URL 在 fake ssh 下已确实重写为 `gitee.com`，异常的直接来源是 `ggitee.sh/.bat`、`git_init.sh` 遗留的 `gitlab.itp.ac.cn` 地址，以及 helper 未覆盖 `pushurl`/`.gitmodules` 配置 URL；同时 `-t` 分支的重复 shift 会吞后续选项。
+
+验证结果
+- 11 个 Git 相关测试脚本全部 exit=0（含 `_git_remote_target.test.sh`、`git-remote-wrappers.test.sh`、`gpush/gpull/gback`、`gpull-sub/gback-sub` 与全部 `zg-*`/`gz-*` 包装测试）。
+- 安全模式手动检查：`gpull-sub.sh -t gitee.com --dry-run`、`gback-sub.sh -t gitee.com --dry-run` 输出 `Remote target: gitee.com` 与 `Mode: dry-run`；`grm-ignore.sh -t gitee.com -n` exit=0。
+- `bash -n`、`git diff --check`、`form-audit --strict --quiet`、`form-snapshot-verify --quiet`、`tools/configure-check.sh`、`form-data-tracking-check.sh` 全部通过。
+
+后续步骤
+- `bin/grm-ignore.test.sh` 因本机缺少 `git-filter-repo` 未执行完整历史重写测试；安装该依赖后可在新 clone 中补跑。
+- 实际推送/拉取前可查看脚本输出的 `Remote target: gitee.com`，确认临时目标生效。
+--- report end ---
