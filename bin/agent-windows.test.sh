@@ -83,7 +83,7 @@ for contract in \
 done
 assert_contains "$runtime" "'agent-config.json'"
 assert_contains "$runtime" "'agent-custom.json.refer'"
-assert_contains "$runtime" "'commandcode-goat', 'deepseek-pay', 'opencode-go', 'opendesign-go', 'cli-proxy-api', 'cpa'"
+assert_contains "$runtime" "'commandcode-goat', 'deepseek-pay', 'opencode-go', 'opencode-zen', 'opendesign-go', 'cli-proxy-api', 'cpa'"
 assert_contains "$runtime" "apiKey = '\$' + \$envKey"
 assert_contains "$runtime" '$block.npm'
 assert_contains "$runtime" '$block.options.baseURL'
@@ -121,8 +121,9 @@ assert_contains "$runtime" "'cgo' { return 'opencode-go' }"
 assert_contains "$runtime" "'tgo' { return 'commandcode-goat' }"
 assert_contains "$runtime" "'dgo' { return 'opendesign-go' }"
 assert_contains "$runtime" "'cpa' { return 'cli-proxy-api' }"
-assert_contains "$runtime" "'pay', 'go', 'cgo', 'gt', 'tgo', 'dgo', 'cpa', 'cli-proxy-api', 'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go'"
-assert_not_contains "$runtime" 'opencode-zen'
+assert_contains "$runtime" "'zen' { return 'opencode-zen' }"
+assert_contains "$runtime" "'pay', 'go', 'cgo', 'gt', 'tgo', 'dgo', 'zen', 'opencode-zen', 'cpa', 'cli-proxy-api', 'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go'"
+assert_contains "$runtime" "'zen' { return 'opencode-zen' }"
 assert_contains "$runtime" 'Get-AgentProtocolCompatibility'
 assert_contains "$runtime" 'CodexWireApi'
 assert_contains "$runtime" 'ClaudeWireApi'
@@ -154,6 +155,8 @@ assert_contains "$runtime" 'Invoke-LegacyKeyMigration'
 assert_contains "$runtime" "'DEEPSEEK_PAY_API_KEY', 'DEEPSEEK_API_KEY'"
 assert_contains "$runtime" "'OPENCODE_GO_API_KEY', 'OPENCODE_API_KEY'"
 assert_contains "$runtime" 'OPENCODE_API_KEY/OPENCODE_GO_API_KEY 值不一致，已按 GO>API 统一'
+assert_contains "$runtime" 'env_key_fallback'
+assert_contains "$runtime" 'function Invoke-ProviderKeyFallback'
 assert_contains "$runtime" "'opendesign-go', 'cli-proxy-api', 'cpa'"
 assert_not_contains "$runtime" 'CUSTOM_GPT_API_KEY'
 assert_not_contains "$runtime" 'LQCD_API_KEY'

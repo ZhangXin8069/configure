@@ -228,6 +228,6 @@ python3 lib/_agent/cliproxyapi-sync.py --quota
 ```
 
 脚本不输出 natapp `authtoken` 或 CLIProxyAPI 密钥；`CLI_PROXY_API_KEY`、`CLI_PROXY_MANAGEMENT_KEY` 与上游供应商 key 统一保存在本机
-`~/env-key.sh`（文件权限 `600`，唯一密钥保存位置）。`cliproxyapi-sync.py` 会把 `env-key.sh` 中 3 家供应商（opencode-go/commandcode-goat/opendesign-go，含注释旧 key 共 9 个凭证）按 `bin/agent-config.json` 同步进 `~/cliproxyapi/config.yaml` 受管段并应用个人优化；`--quota` 输出 opencode-go `/v1/usage` 与 CLIProxyAPI 用量统计。
+`~/env-key.sh`（文件权限 `600`，唯一密钥保存位置）。`cliproxyapi-sync.py` 会把 `env-key.sh` 中 3 家供应商（opencode-go/commandcode-goat/opendesign-go，含注释旧 key 共 9 个凭证）按 `bin/agent-config.json` 同步进 `~/cliproxyapi/config.yaml` 受管段，并追加同 key 的 `opencode-zen` 免费模型供应商（8 个免费 chat 模型 + `[1m]` 别名，共 4 家供应商/14 凭证/57 模型），再应用个人优化；`--quota` 输出 opencode-go `/v1/usage` 与 CLIProxyAPI 用量统计。
 
-本库 agent 新增供应商 `cli-proxy-api`（快捷词 `cpa`，`CLI_PROXY_API_KEY`，端点 `https://nat200.natappvip.cc/v1`，Anthropic 根 `https://nat200.natappvip.cc`），支持 `cl/op/co/cm cpa`（也接受完整名 `cli-proxy-api`）；`cm` 走 BYOK，模型前缀为 `cli-proxy-api/`。
+本库 agent 新增供应商 `cli-proxy-api`（快捷词 `cpa`，`CLI_PROXY_API_KEY`，端点 `https://nat200.natappvip.cc/v1`，Anthropic 根 `https://nat200.natappvip.cc`），支持 `cl/op/co/cm cpa`（也接受完整名 `cli-proxy-api`）；`cm` 走 BYOK，模型前缀为 `cli-proxy-api/`。同时新增 `opencode-zen`（快捷词 `zen`，类比 `cgo`，端点 `https://opencode.ai/zen/v1`，Anthropic 根 `https://opencode.ai/zen`，OpenCode provider id `opencode`，默认 `deepseek-v4.1-flash-free`），其 key 读 `OPENCODE_ZEN_API_KEY`，缺失时回退 `OPENCODE_GO_API_KEY`；`cm zen` 走 BYOK，模型前缀 `opencode-zen/`。

@@ -127,6 +127,173 @@
         "qwen3.6-plus": { "endpoint": "messages", "npm": "@ai-sdk/anthropic" }
       }
     },
+    "opencode-zen": {
+      "label": "OpenCode Zen（按量付费 / 免费模型）",
+      "env_key": "OPENCODE_ZEN_API_KEY",
+      "env_key_fallback": "OPENCODE_GO_API_KEY",
+      "base_url": "https://opencode.ai/zen/v1",
+      "anthropic_base_url": "https://opencode.ai/zen",
+      "anthropic_auth": "api_key",
+      "wire_api": "responses",
+      "supports_websockets": false,
+      "opencode_provider_id": "opencode",
+      "models_url": "https://opencode.ai/zen/v1/models",
+      "models_auth": "none",
+      "models_metadata_provider": "opencode",
+      "supported_strengths": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "commandcode": {
+        "byok": true,
+        "models_from_cache": true,
+        "context_window": 200000
+      },
+      "models": {
+        "deepseek-v4.1-flash-free": {
+          "context_window": 200000,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "mimo-v2.6-flash-free": {
+          "context_window": 200000
+        },
+        "iceman-free": {
+          "context_window": 262144
+        },
+        "nemotron-3.5-super-vl-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "nemotron-3.5-lightning-free": {
+          "context_window": 262144
+        },
+        "hy4-flash-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "high"
+          ]
+        },
+        "muse-ember-1.1-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "flint-v1.1-free": {
+          "context_window": 262144
+        },
+        "deepseek-v4.1-flash": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "deepseek-v4-pro": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "high",
+            "max"
+          ]
+        },
+        "glm-5.3-flash": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "glm-5.3": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "kimi-k3": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "minimax-m3": {
+          "context_window": 512000
+        },
+        "qwen3.8-flash": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "qwen3.8-max": {
+          "context_window": 262144,
+          "supported_strengths": [
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "claude-sonnet-4-6": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        },
+        "claude-opus-5-5": {
+          "context_window": 1000000,
+          "supported_strengths": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      },
+      "model_aliases": {
+        "deepseek-flash-free": "deepseek-v4.1-flash-free",
+        "deepseek-free": "deepseek-v4.1-flash-free",
+        "deepseek-flash": "deepseek-v4.1-flash",
+        "glm-flash": "glm-5.3-flash",
+        "glm": "glm-5.3",
+        "kimi": "kimi-k3",
+        "qwen-flash": "qwen3.8-flash",
+        "qwen-max": "qwen3.8-max",
+        "minimax": "minimax-m3"
+      }
+    },
     "commandcode-goat": {
       "label": "Command Code GOAT 订阅（Provider API）",
       "env_key": "COMMANDCODE_GOAT_API_KEY",
@@ -269,12 +436,91 @@
         },
         "gpt-5.6-luna": {
           "context_window": 1050000
+        },
+        "deepseek-v4.1-flash-free": {
+          "context_window": 200000,
+          "supported_strengths": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "mimo-v2.6-flash-free": {
+          "context_window": 200000
+        },
+        "iceman-free": {
+          "context_window": 262144
+        },
+        "nemotron-3.5-super-vl-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "nemotron-3.5-lightning-free": {
+          "context_window": 262144
+        },
+        "hy4-flash-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "high"
+          ]
+        },
+        "hy4-flash-free[1m]": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "high"
+          ]
+        },
+        "muse-ember-1.1-free": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "muse-ember-1.1-free[1m]": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "nemotron-3.5-super-vl-free[1m]": {
+          "context_window": 1048576,
+          "supported_strengths": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "flint-v1.1-free": {
+          "context_window": 262144
         }
       },
       "model_aliases": {
         "deepseek-flash": "deepseek-v4.1-flash",
         "ds-flash": "deepseek-v4.1-flash",
         "deepseek-v4.1": "deepseek-v4.1-flash",
+        "deepseek-flash-free": "deepseek-v4.1-flash-free",
         "glm": "glm-5.3",
         "glm-flash": "glm-5.3-flash",
         "kimi": "kimi-k3",
@@ -302,6 +548,7 @@
       "key_providers": [
         "deepseek-pay",
         "opencode-go",
+        "opencode-zen",
         "commandcode-goat",
         "opendesign-go",
         "cli-proxy-api"

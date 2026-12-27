@@ -1,0 +1,83 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-27 11:49:23 +0800
+批次: opencode-zen-provider
+主任务: 修复 deepseek-v4.1-flash-free 模糊回退，接入 OpenCode Zen 免费模型并新增 zen/opencode-zen agent 供应商（key 回退 cgo）
+触发原因: 任务完成
+摘要: CLIProxyAPI 增加 opencode-zen 4 家/14 凭证/57 模型；新增 zen=opencode-zen 供应商与 env_key_fallback；测试与文档通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 诊断 deepseek-v4.1-flash-free 未精确匹配
+- 目标: 排查 `cl cpa deepseek-v4.1-flash-free` 被模糊回退到 `deepseek-v4.1-flash` 的原因。
+- 命令/操作: 查询 OpenCode Go/Zen 模型列表与 CLIProxyAPI `/v1/models`；直接探测三家上游及 Zen `/v1/messages`、`/v1/responses`。
+- 关键输出: OpenCode Go `/zen/go/v1/models` 42 个模型无 `deepseek-v4.1-flash-free`；OpenCode Zen `/zen/v1/models` 145 个模型包含 `deepseek-v4.1-flash-free` 等 9 个 free 模型；CLIProxyAPI 仅配置 3 家上游（46 别名）故缺失；Zen 免费模型 5 个 key 均返回 429 `Free usage limit reached`，Zen 的 `/v1/messages` 与 `/v1/responses` 路由可用。
+- 退出码: 探测命令均完成（200/429/400 状态已分别记录）
+- 证据与判断: 模型属于 OpenCode Zen 而非 OpenCode Go；之前 cpa 配置未暴露 Zen 免费模型。
+
+### S2 — CLIProxyAPI 追加 opencode-zen 上游与免费模型
+- 目标: 让 CLIProxyAPI 暴露 `deepseek-v4.1-flash-free` 等 Zen 免费模型并正确定向。
+- 命令/操作: 更新 `lib/_agent/cliproxyapi-sync.py`：新增 `build_zen_provider`，从 `https://opencode.ai/zen/v1/models` 发现 free chat 模型（8 个 + 3 个 `[1m]` 别名），base-url `https://opencode.ai/zen/v1`，priority 25，附 `User-Agent: curl/8.18.0` 与 `x-opencode-session` 请求头、429 免费额度降级规则；keys 优先 `OPENCODE_ZEN_API_KEY` 否则回退 `OPENCODE_GO_API_KEY`（env-key 中 5 个 key）；仓库 `agent-config.json` 的 `cli-proxy-api` 静态模型同步加入免费模型与别名。
+- 关键输出: `python3 lib/_agent/cliproxyapi-sync.py --check` 全部 PASS（exit=0）：4 供应商、14 凭证、57 模型别名；`/v1/models` 200（57），未带密钥 401，管理密钥 200；模型目录缓存 refresh 57 模型含 `deepseek-v4.1-flash-free`；resolve `deepseek-v4.1-flash-free` → `RESOLVED_MODEL_MATCH='exact'`、无警告；经 CLIProxyAPI 请求免费模型从 Cloudflare 403 (`error code: 1010`) 修正为上游 429 `Free usage limit reached`。
+- 退出码: 0
+- 证据与判断: Zen 对默认 UA `cli-proxy-openai-compat` 返回 403，覆盖为 `curl/8.18.0` 后正常转发；免费额度当前耗尽属上游限制。
+
+### S3 — 本库 agent 新增 zen/opencode-zen 供应商（key 回退 cgo）
+- 目标: 类比 cgo 添加快捷词 `zen`、完整名 `opencode-zen`，key 缺失时指向 cgo 的 `OPENCODE_GO_API_KEY`。
+- 命令/操作: 更新 `bin/agent-config.json`（providers.opencode-zen、env_key `OPENCODE_ZEN_API_KEY`、`env_key_fallback: OPENCODE_GO_API_KEY`、base_url `https://opencode.ai/zen/v1`、anthropic_base_url `https://opencode.ai/zen`、anthropic_auth api_key、wire_api responses、opencode_provider_id `opencode`、18 个静态模型、commandcode.byok、key_providers 列表）、`bin/agent-custom.json.refer`（default_models：claude/codex/cm `deepseek-v4.1-flash-free`，opencode `opencode/deepseek-v4.1-flash-free`；默认强度 max；guidance）、`bin/agent.sh`（快捷词 zen→opencode-zen、参数解析/帮助/提示/cm BYOK、`_agent_config_load` Python 实现 env_key_fallback 并在 opencode_providers 之前生效且导出到进程环境）、`bin/agent-runtime.ps1`（Resolve-ProviderAlias、参数/帮助/cm 白名单、Invoke-ProviderKeyFallback 进程环境回退）；更新 `bin/agent.test.sh`、`bin/agent-windows.test.sh` 与文档 `AGENTS.md`、`bin/AGENTS.md`、`lib/_agent/{AGENTS.md,setup.md,natapp-cliproxyapi.md}`。
+- 关键输出: `bash bin/agent.test.sh` exit=0（PASS: op zen 注入 opencode provider 并用回退 key；cl zen 直连 Anthropic 根并回退 cgo key；cl zen 优先使用独立的 OPENCODE_ZEN_API_KEY；co zen 直连 Responses 并回退 cgo key；cm zen BYOK providers.json 与 opencode-zen/ 前缀）；`bash bin/agent-windows.test.sh` exit=0；`bash -n`、`py_compile`、JSON 校验 PASS。
+- 退出码: 0
+- 证据与判断: 仅设 OPENCODE_GO_API_KEY 时自动导出/回退 OPENCODE_ZEN_API_KEY 供 op/cl/co/cm 各链路使用；设置 OPENCODE_ZEN_API_KEY 时优先使用之；zen 直连原生 `/v1/messages` 与 `/v1/responses`，无需本地协议桥。
+
+### S4 — 门禁与密钥扫描
+- 命令/操作: form-audit --root . --strict --quiet、form-snapshot-verify --quiet、tools/configure-check.sh、form-data-tracking-check.sh --root . --quiet、git diff --check；扫描改动文件是否包含 env-key.sh 任一密钥值。
+- 关键输出: 全部 exit=0（configure-check errors=0）；secret hits: []。
+- 退出码: 0
+- 证据与判断: 改动无密钥泄露，仓库格式/快照/数据边界通过。
+
+## 验证与证据
+- 测试/检查: cliproxyapi-sync --check；model catalog refresh/resolve；bin/agent.test.sh；bin/agent-windows.test.sh；bash -n；py_compile；json.tool；form-audit；form-snapshot-verify；tools/configure-check.sh；form-data-tracking-check.sh；git diff --check；密钥扫描
+- 结果: 全部通过（exit=0）；Zen 免费模型上游限流 429 属外部额度状态
+- 未验证项: Zen 免费模型实际补全成功（当前 5 个 key 均 429 Free usage limit reached）；commandcode-goat/opendesign-go 仍余额不足
+
+## 变更与产物
+- 文件: bin/agent-config.json、bin/agent-custom.json.refer、bin/agent.sh、bin/agent-runtime.ps1、bin/agent.test.sh、bin/agent-windows.test.sh、bin/AGENTS.md、AGENTS.md、lib/_agent/cliproxyapi-sync.py、lib/_agent/natapp-cliproxyapi.md、lib/_agent/AGENTS.md、lib/_agent/setup.md
+- 产物: ~/cliproxyapi/config.yaml（4 供应商/14 凭证/57 模型别名，权限 600）；data/cache/provider-models/{cli-proxy-api,opencode-zen}.json（运行时缓存）
+- 未改动范围: 未改动密钥值本身；未改动 natapp 服务单元
+
+## 风险、限制与下一步
+- 风险: OpenCode Zen 免费模型当前被上游限流（429 Free usage limit reached），需等待额度重置或充值 Zen 余额/使用 Go 订阅模型
+- 阻塞: 无
+- 下一步: 直接执行 `cl cpa deepseek-v4.1-flash-free` 或 `cl zen` 将精确匹配不再告警；如需换模型可用 `cl zen <model>` / `cl cpa <model>`
+
+## 用户输入指令
+- "➜ /home/zhangxin cl cpa deepseek-v4.1-flash-free
+###cl in /home/zhangxin/configure/bin is running...:2026-12-27-11-26-39###
+###cl: warning: 模型 'deepseek-v4.1-flash-free' 未精确匹配，已使用 'deepseek-v4.1-flash'###"
+- 类比cgo,添加zen供应商[全称opencode-zen],key缺失时指向cgo的key
+
+## Agent 全文报告
+--- report begin ---
+✓ 任务完成（finished）
+
+改动内容
+- 修复 `cl cpa deepseek-v4.1-flash-free` 模糊回退警告：确认该模型属于 OpenCode Zen（`https://opencode.ai/zen/v1`）而非 OpenCode Go；CLIProxyAPI 已追加 `opencode-zen` 上游，动态发现 8 个免费 chat 模型并生成 3 个 `[1m]` 别名（共 4 供应商/14 凭证/57 模型别名），显式注入 `User-Agent: curl/8.18.0` 与 `x-opencode-session`，修复 Zen 的 Cloudflare 403（error code: 1010）问题；`cliproxyapi-sync.py --check` 全部 PASS。
+- 本库 agent 新增供应商 `opencode-zen`（快捷词 `zen`，类比 `cgo`）：`base_url=https://opencode.ai/zen/v1`、Anthropic 根 `https://opencode.ai/zen`（`anthropic_auth: api_key`）、`wire_api: responses`、OpenCode provider id `opencode`、默认模型 `deepseek-v4.1-flash-free`（`op` 为 `opencode/deepseek-v4.1-flash-free`）、`cm` 走 BYOK。
+- key 策略：优先读 `OPENCODE_ZEN_API_KEY`，缺失时通过 `env_key_fallback` 回退 cgo 的 `OPENCODE_GO_API_KEY`；Unix 在配置加载 Python 中生效并导出到进程环境（供 op/cl/co/cm 与子进程使用），Windows 新增 `Invoke-ProviderKeyFallback` 写入进程环境。
+- 同步更新 `bin/agent-config.json`（`cli-proxy-api` 静态模型补入免费模型，`opencode-zen` 加入 key_providers）、`bin/agent-custom.json.refer`、`bin/agent.sh`、`bin/agent-runtime.ps1`、两套测试及 `AGENTS.md`、`bin/AGENTS.md`、`lib/_agent/{AGENTS.md,setup.md,natapp-cliproxyapi.md}`。
+
+推理依据
+- OpenCode Go `/zen/go/v1/models`（42 个）不含 `deepseek-v4.1-flash-free`；OpenCode Zen `/zen/v1/models`（145 个）包含 `deepseek-v4.1-flash-free` 等 9 个 free 模型；Zen 的 `/v1/messages`、`/v1/responses` 路由原生可用。
+- Zen 对 CLIProxyAPI 默认 UA（`cli-proxy-openai-compat`）返回 Cloudflare 403 `error code: 1010`，改用 `curl/8.18.0` 后正常到达上游。
+
+验证结果
+- `python3 lib/_agent/cliproxyapi-sync.py --check` 全部 PASS（4 供应商/14 凭证/57 模型；`/v1/models` 57；未带密钥 401；管理密钥 200）。
+- `cliproxyapi-sync.py` 同步后 `cl cpa deepseek-v4.1-flash-free` 解析为 `RESOLVED_MODEL_MATCH='exact'`，0 警告；经 CLIProxyAPI 请求该模型已正确路由到 Zen（当前返回上游 429 `Free usage limit reached`，5 个 OpenCode key 均如此）。
+- `bash bin/agent.test.sh` exit=0（新增 op/cl/co/cm zen 与回退 key 用例全部 PASS）、`bash bin/agent-windows.test.sh` exit=0、`bash -n`、`python3 -m py_compile`、JSON 校验 PASS。
+- `form-audit --strict --quiet`、`form-snapshot-verify --quiet`、`tools/configure-check.sh`、`form-data-tracking-check.sh --root . --quiet`、`git diff --check` 均 exit=0；密钥值扫描无命中。
+- 模型目录缓存：`cli-proxy-api` 57 模型、`opencode-zen` 145 模型（含 `deepseek-v4.1-flash-free`）。
+
+后续步骤
+- OpenCode Zen 免费额度当前已耗尽（429）；额度恢复后 `cl cpa deepseek-v4.1-flash-free` 与 `cl zen` 可直接使用，否则可充值 Zen 余额或改用 `deepseek-v4.1-flash`。
+- 修改 `~/env-key.sh`（可新增 `OPENCODE_ZEN_API_KEY`，缺省沿用 `OPENCODE_GO_API_KEY`）或 `bin/agent-config.json` 后，重跑 `python3 lib/_agent/cliproxyapi-sync.py --apply` 同步 CLIProxyAPI 配置。
+--- report end ---

@@ -1780,3 +1780,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## opencode-zen-provider - final - 2026-12-27 11:49:23 +0800
+- 主任务: 修复 deepseek-v4.1-flash-free 模糊回退，接入 OpenCode Zen 免费模型并新增 zen/opencode-zen agent 供应商（key 回退 cgo）
+- 日志文件: logs/v2026122711-2.txt
+- 文件大小: 10276 bytes
+- 触发原因: 任务完成
+- 关键内容: CLIProxyAPI 增加 opencode-zen 4 家/14 凭证/57 模型；新增 zen=opencode-zen 供应商与 env_key_fallback；测试与文档通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

@@ -102,17 +102,18 @@ python3 lib/_agent/cliproxyapi-sync.py --quota   # 查询额度与用量统计
 
 ### 供应商与多 key 映射
 
-脚本读取 `~/env-key.sh` 中所有同名 `export`（包括注释掉的历史 key 变体）作为同一供应商的多把凭证，并按 `bin/agent-config.json` 中本库 agent 供应商的 `base_url`/模型/强度定义生成 `~/cliproxyapi/config.yaml` 的受管 `api-keys.openai-compatibility` 段（`cli-proxy-api` 自身跳过，避免自代理循环）。当前实测覆盖：
+脚本读取 `~/env-key.sh` 中所有同名 `export`（包括注释掉的历史 key 变体）作为同一供应商的多把凭证，并按 `bin/agent-config.json` 中本库 agent 供应商的 `base_url`/模型/强度定义生成 `~/cliproxyapi/config.yaml` 的受管 `api-keys.openai-compatibility` 段（`cli-proxy-api` 自身跳过，避免自代理循环），同时追加同 key 的 OpenCode Zen 免费模型供应商 `opencode-zen`。当前实测覆盖 4 家供应商、14 个凭证、57 个模型别名：
 
 | CLIProxyAPI 供应商 | env_key | 凭证数（含注释旧 key） | 备注 |
 |---|---|---|---|
-| `opencode-go` | `OPENCODE_GO_API_KEY` | 5 | 需 `x-opencode-session: cli-proxy-api` 请求头（否则 400 missing x-opencode-session）；当前唯一有可用额度的上游 |
-| `commandcode-goat` | `COMMANDCODE_GOAT_API_KEY` | 2 | 当前 API 端点返回 400 insufficient credits；已配 `request-scoped-errors` 自动降级并冷却 |
-| `opendesign-go` | `OPENDESIGN_GO_API_KEY` | 2 | 当前返回 402 insufficient_balance；已配规则自动降级并冷却 |
+| `opencode-go` | `OPENCODE_GO_API_KEY` | 5 | 需 `x-opencode-session: cli-proxy-api` 请求头（否则 400 missing x-opencode-session）；Go 订阅主上游，priority 30 |
+| `opencode-zen` | `OPENCODE_GO_API_KEY` | 5 | base-url `https://opencode.ai/zen/v1`，仅暴露 8 个免费 chat 模型（`deepseek-v4.1-flash-free`、`hy4-flash-free`、`mimo-v2.6-flash-free`、`iceman-free`、`flint-v1.1-free`、`muse-ember-1.1-free`、`nemotron-3.5-lightning-free`、`nemotron-3.5-super-vl-free` 及 3 个 `[1m]` 别名）；priority 25；必须覆盖 `User-Agent: curl/8.18.0`（默认 `cli-proxy-openai-compat` 会被 Cloudflare 返回 403 `error code: 1010`）；当前免费额度实测均返回 429 `Free usage limit reached` |
+| `commandcode-goat` | `COMMANDCODE_GOAT_API_KEY` | 2 | 当前 API 端点返回 400 insufficient credits；已配 `request-scoped-errors` 自动降级并冷却；priority 20 |
+| `opendesign-go` | `OPENDESIGN_GO_API_KEY` | 2 | 当前返回 402 insufficient_balance；已配规则自动降级并冷却；priority 10 |
 
-- 模型别名由脚本生成：上游模型 id 去掉供应商前缀作为客户端别名（如 `deepseek/deepseek-v4.1-flash` → `deepseek-v4.1-flash`），相同别名跨供应商形成内部池；1M 上下文模型额外生成 `<alias>[1m]` 别名供 Claude Code 使用；当前共 46 个别名。
+- 模型别名由脚本生成：上游模型 id 去掉供应商前缀作为客户端别名（如 `deepseek/deepseek-v4.1-flash` → `deepseek-v4.1-flash`），相同别名跨供应商形成内部池；1M 上下文模型额外生成 `<alias>[1m]` 别名供 Claude Code 使用；当前共 57 个别名（含 OpenCode Zen 免费模型）。
 - 思考强度 `thinking.levels` 取自模型专属 `supported_strengths` 或供应商 `supported_strengths`（`ultra` 归一为 `max`）；模型列表与上下文优先使用仓库缓存 `data/cache/provider-models/<provider>.json`，静态表为空时在线读取 `models_url`（如 opendesign-go）。
-- 个人优先级 `priority`：`opencode-go=30` > `commandcode-goat=20` > `opendesign-go=10`；高层不可用/冷却时自动降级到下一层。
+- 个人优先级 `priority`：`opencode-go=30` > `opencode-zen=25` > `commandcode-goat=20` > `opendesign-go=10`；高层不可用/冷却时自动降级到下一层。OpenCode Zen 免费模型优先读 `/zen/v1/models` 的 `type=chat` 且 id 含 `free` 的条目，元数据（`limit.context`、`capabilities.reasoning.effort`）写入 `max-context-length`/`thinking.levels`，失败时使用脚本内置 8 模型回退表。
 - 所有模型设置 `is-compat: true`，并为每个 provider 启用连接池（`connection-pool`：300s/4 连接）。
 
 ### 个人体验优化项
@@ -125,11 +126,12 @@ python3 lib/_agent/cliproxyapi-sync.py --quota   # 查询额度与用量统计
 | `observability.logs.logs-max-total-size-mb` | `200` | 限制日志总量，避免无限增长 |
 | `observability.usage.usage-statistics-enabled` | `true` | 启用内存用量统计（重启后清零） |
 | `server.shutdown-timeout` | `10` | 退出时等待在途请求 10s 优雅结束 |
-| `api-keys.openai-compatibility` 受管段 | 3 供应商 / 9 凭证 / 46 别名 | 统一入口、多 key 轮询与故障转移 |
+| `api-keys.openai-compatibility` 受管段 | 4 供应商 / 14 凭证 / 57 别名 | 统一入口、多 key 轮询与故障转移，含 OpenCode Zen 免费模型 |
 
 ### 额度查询
 
 - `opencode-go` 公开额度接口：`GET https://opencode.ai/zen/go/v1/usage`（Bearer `OPENCODE_GO_API_KEY`），返回 `rolling/weekly/monthly` 的 `percent` 与 `resetsAt`；`--quota` 已格式化输出（2026-12-27 实测 rolling 8%、weekly 48%、monthly 24%）。需带普通 User-Agent（脚本使用 `curl/8.18.0`，无 UA 时可能 403）。
+- `opencode-zen` 免费模型：2026-12-27 实测 5 个 OpenCode key 调用 `deepseek-v4.1-flash-free`/`hy4-flash-free` 均返回 429 `Free usage limit reached`（免费额度可能按账号/IP/时间窗限制，未发现公开额度 API；额度恢复前建议使用 `opencode-go` 模型）。
 - `commandcode-goat` 与 `opendesign-go` 未发现公开额度 API（常见 `/usage`、`/quota`、`/me`、`/dashboard/billing/*` 均返回 404），额度以各自控制台为准。
 - CLIProxyAPI 用量统计：`GET /v8/management/observability/usage/api-keys`（Bearer `CLI_PROXY_MANAGEMENT_KEY`）按供应商/凭证汇总成功失败与最近请求桶；`--quota` 输出时隐藏凭证 key，只显示 base_url 与计数。
 - 管理面板 `#/quota` 仅展示 OAuth 凭证与已启用配额插件的额度（面板过滤 `claude/codex/antigravity/xai/kimi/devin/copilot/meta/google-ultra/plugin`），不展示 API-key 供应商（`openai-compatibility`）的额度；API-key 供应商请使用 `--quota` 或对应控制台。
@@ -192,7 +194,10 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8317/management
 | `LocalHttps=true` 且使用自签证书 | 脚本生成的 SAN 覆盖域名与 `127.0.0.1`；实测 natapp 本地 TLS 可接受该自签证书 |
 | CLIProxyAPI 上游 400 `missing x-opencode-session` | 确认受管 `opencode-go` provider 带 `headers.x-opencode-session`（运行 `cliproxyapi-sync.py --apply`） |
 | 上游 400 insufficient credits / 402 insufficient_balance | 供应商余额不足；已配 `request-scoped-errors` 自动 `continue-and-cooldown` 降级，或改用其他上游/充值 |
-| 模型请求偶发选中余额不足供应商 | 检查 `priority`（opencode-go 30 > commandcode-goat 20 > opendesign-go 10）；高层冷却时自动降级 |
+| 模型请求偶发选中余额不足供应商 | 检查 `priority`（opencode-go 30 > opencode-zen 25 > commandcode-goat 20 > opendesign-go 10）；高层冷却时自动降级 |
+| `cl cpa deepseek-v4.1-flash-free` 提示“未精确匹配” | 之前 CLIProxyAPI 未暴露 Zen 免费模型；运行 `cliproxyapi-sync.py --apply` 后模型清单含 `deepseek-v4.1-flash-free`（57 别名），再用 `cl cpa deepseek-v4.1-flash-free` 精确匹配 |
+| 免费模型返回 429 `Free usage limit reached` | OpenCode Zen 免费额度已用尽（当前 5 个 key 均 429）；等待额度重置或改用 `deepseek-v4.1-flash`（opencode-go 订阅） |
+| 免费模型经 CLIProxyAPI 返回 Cloudflare 403 `error code: 1010` | 默认 `cli-proxy-openai-compat` UA 被拦截；受管 `opencode-zen` provider 已设 `headers.User-Agent: curl/8.18.0` |
 | `--quota` 查 opencode-go 返回 403 | 确认请求带普通 User-Agent（脚本已带 `curl/8.18.0`） |
 
 ## 安全边界
@@ -208,7 +213,7 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8317/management
 - 当前 `~/cliproxyapi/certs/` 保存修复尝试生成的自签证书；`LocalHttps=false` 时不被使用，脚本在
   再次需要 HTTPS 时会校验/复用或重建，不属敏感材料之外的机密（私钥权限 `600`）。
 
-## 本库 agent 的 `cli-proxy-api` 供应商（快捷词 `cpa`）
+## 本库 agent 的 `cli-proxy-api` 供应商（快捷词 `cpa`）与 `opencode-zen`（快捷词 `zen`）
 
 `bin/agent-config.json` 新增供应商 `cli-proxy-api`（`label: CLIProxyAPI`，快捷词 `cpa`）：
 
@@ -221,9 +226,22 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8317/management
 | OpenCode provider id | `cli-proxy-api`（自定义 `@ai-sdk/openai-compatible`，`base_url` 同上） |
 | 默认模型（`agent-custom.json.refer`） | claude `deepseek-v4.1-flash[1m]`；opencode `cli-proxy-api/deepseek-v4.1-flash`；codex/cm `deepseek-v4.1-flash` |
 | cm | BYOK（`commandcode.byok=true`，`models_from_cache=true`），`cm cpa` 使用 `cli-proxy-api/<model>` |
-| 静态模型/别名 | `deepseek-v4.1-flash`、`deepseek-v4.1-flash[1m]`、`deepseek-v4-pro`、`deepseek-v4-flash`、`glm-5.3-flash`、`kimi-k3`、`qwen3.8-max`、`minimax-m3`、`gpt-6-sol`、`claude-sonnet-4-6` 等；动态模型目录从 `/v1/models` 刷新 |
+| 静态模型/别名 | `deepseek-v4.1-flash`、`deepseek-v4.1-flash[1m]`、`deepseek-v4-pro`、`deepseek-v4-flash`、`glm-5.3-flash`、`kimi-k3`、`qwen3.8-max`、`minimax-m3`、`gpt-6-sol`、`claude-sonnet-4-6`，以及 OpenCode Zen 免费模型 `deepseek-v4.1-flash-free`、`hy4-flash-free`、`muse-ember-1.1-free`、`nemotron-3.5-super-vl-free` 等（含 `[1m]` 别名）；动态模型目录从 `/v1/models` 刷新 |
 
 `cl cpa` 直连 `https://nat200.natappvip.cc/v1/messages`，`co cpa` 直连 `/v1/responses`（均不启动本地协议桥）；`op cpa` 通过自定义 OpenAI 兼容 provider 访问 `/v1/chat/completions`。Unix 与 Windows 启动器均接受快捷词 `cpa` 与完整名 `cli-proxy-api`。
+
+另已加入供应商 `opencode-zen`（快捷词 `zen`，类比 `cgo`）：
+
+| 项 | 值 |
+|---|---|
+| key 环境变量 | `OPENCODE_ZEN_API_KEY`，缺失时 `env_key_fallback` 回退到 `OPENCODE_GO_API_KEY`（Unix 在配置加载 Python 中导出，Windows 在 `Invoke-ProviderKeyFallback` 中写入进程环境） |
+| 端点 | `base_url=https://opencode.ai/zen/v1`，Anthropic 根 `https://opencode.ai/zen`（`anthropic_auth: api_key`），`wire_api=responses`，均为原生直连（`/v1/messages`、`/v1/responses` 实测路由可用） |
+| OpenCode | provider id `opencode`，`options.apiKey={env:OPENCODE_ZEN_API_KEY}` |
+| 模型 | 静态 18 个（8 个免费 chat 模型 + deepseek/glm/kimi/minimax/qwen/claude 常用模型），动态目录从 `https://opencode.ai/zen/v1/models` 刷新；默认 `deepseek-v4.1-flash-free`（200k 上下文） |
+| cm | BYOK（`commandcode.byok=true`、`models_from_cache=true`），`cm zen` 以 `opencode-zen/<model>` 传入 |
+| 实测 | `deepseek-v4.1-flash-free` 等免费模型当前返回 429 `Free usage limit reached`（5 个 OpenCode key 均受限制）；`cl/op/co/cm zen` 启动参数、回退 key 与配置注入测试通过 |
+
+注意：`zen` 直连 OpenCode Zen 时也会遇到免费额度 429；若需稳定使用可充值 Zen 余额（按量付费）或改用 `cgo`/`cpa` 的 Go 订阅模型。
 
 ## 相关文件
 

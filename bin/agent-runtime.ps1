@@ -354,7 +354,25 @@ function Import-AgentConfig {
         return $false
     }
     $script:AgentConfig = Merge-JsonNode $base $custom
+    Invoke-ProviderKeyFallback
     return $true
+}
+
+function Invoke-ProviderKeyFallback {
+    if ($null -eq $script:AgentConfig -or $null -eq $script:AgentConfig.providers) { return }
+    foreach ($prop in $script:AgentConfig.providers.PSObject.Properties) {
+        $provider = $prop.Value
+        if ($null -eq $provider) { continue }
+        $envKey = [string]$provider.env_key
+        $fallback = [string]$provider.env_key_fallback
+        if ([string]::IsNullOrWhiteSpace($envKey) -or [string]::IsNullOrWhiteSpace($fallback)) { continue }
+        $current = [Environment]::GetEnvironmentVariable($envKey)
+        if (-not [string]::IsNullOrWhiteSpace($current)) { continue }
+        $fallbackValue = [Environment]::GetEnvironmentVariable($fallback)
+        if (-not [string]::IsNullOrWhiteSpace($fallbackValue)) {
+            [Environment]::SetEnvironmentVariable($envKey, $fallbackValue, 'Process')
+        }
+    }
 }
 
 # 旧 key 环境变量名过渡：新名缺失而旧名存在时写入新名（并告警提示迁移）
@@ -415,6 +433,7 @@ function Resolve-ProviderAlias {
         'tgo' { return 'commandcode-goat' }
         'dgo' { return 'opendesign-go' }
         'cpa' { return 'cli-proxy-api' }
+        'zen' { return 'opencode-zen' }
         default { return $Value }
     }
 }
@@ -1916,14 +1935,14 @@ function Parse-Interval {
 }
 
 function Show-Usage {
-    Write-Host "用法：$($script:LauncherName) [pay|go|cgo|gt|tgo|dgo|cpa] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [--reasoning-effort LEVEL] [--goal OBJECTIVE]"
-    Write-Host '供应商快捷词：pay=deepseek-pay / go|cgo=opencode-go / gt|tgo=commandcode-goat / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI）（如 cl.bat tgo）。'
+    Write-Host "用法：$($script:LauncherName) [pay|go|cgo|gt|tgo|dgo|zen|cpa] [MODEL] [STRENGTH] [--model MODEL] [--variant LEVEL] [--reasoning-effort LEVEL] [--goal OBJECTIVE]"
+    Write-Host '供应商快捷词：pay=deepseek-pay / go|cgo=opencode-go / zen=opencode-zen / gt|tgo=commandcode-goat / dgo=opendesign-go / cpa=cli-proxy-api（CLIProxyAPI）（如 cl.bat tgo）。'
     Write-Host '位置参数：供应商 → 模型 → 强度，均可省略；不完整模型名会按在线模型目录自动匹配，过高强度会顺延到模型支持的最近等级。'
     Write-Host '模型：显式指定途径时（快捷词 pay|go|cgo|gt|tgo|dgo 或各 agent 的 *_PROVIDER 环境变量）优先取 providers.<途径>.default_models.<agent>，否则优先取 agents.<agent>.model；缺省回退另一层。--model/{CLAUDE,OPENCODE,CODEX,COMMANDCODE}_MODEL 恒为最高。'
     Write-Host '恢复：[--resume RUN_ID] 单独使用进入原生 TUI；与 [--once]/[-time]/[--max-turns] 等驱动选项同用进入 headless。'
     Write-Host '驱动控制：[--once] [--max-turns N] [--max-runtime DUR] [--stop-file PATH] [--resume RUN_ID] [-time DUR]'
     Write-Host 'cm Goal：cm --goal <objective> 或 cm goal <objective|status|clear>；--max-turns 同时作为原生 /goal 预算。'
-    Write-Host 'cm BYOK：pay/go|cgo/dgo/cpa(或 cli-proxy-api) 自动合并 ~/.commandcode/providers.json，模型以 <途径>/<模型> 传入；默认仍为 gt|tgo。'
+    Write-Host 'cm BYOK：pay/go|cgo/zen/dgo/cpa(或 cli-proxy-api) 自动合并 ~/.commandcode/providers.json，模型以 <途径>/<模型> 传入；默认仍为 gt|tgo。'
     Write-Host 'cl/op/cm 支持 [-file PATH]；co 不支持 --file。无驱动选项时保持原生 TUI。'
 }
 
@@ -3539,7 +3558,7 @@ function Parse-Arguments {
     $errorMessage = ''
     for ($i = 0; $i -lt $cliArgs.Count; $i++) {
         $option = [string]$cliArgs[$i]
-        if ($option -in @('pay', 'go', 'cgo', 'gt', 'tgo', 'dgo', 'cpa', 'cli-proxy-api', 'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go')) {
+        if ($option -in @('pay', 'go', 'cgo', 'gt', 'tgo', 'dgo', 'zen', 'opencode-zen', 'cpa', 'cli-proxy-api', 'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go')) {
             $providerOverride = Resolve-ProviderAlias $option
             continue
         }
@@ -3759,8 +3778,8 @@ function Parse-Arguments {
         return $false
     }
     if ($script:Agent -eq 'commandcode' -and
-        $providerForModel -notin @('commandcode-goat', 'deepseek-pay', 'opencode-go', 'opendesign-go', 'cli-proxy-api', 'cpa')) {
-        Fail-Parse "###$($script:LauncherName): ERROR: cm 仅支持途径 commandcode-goat（gt|tgo）/ deepseek-pay（pay）/ opencode-go（go|cgo）/ opendesign-go（dgo）/ cpa=cli-proxy-api（CLIProxyAPI），当前为 '$providerForModel'###"
+        $providerForModel -notin @('commandcode-goat', 'deepseek-pay', 'opencode-go', 'opencode-zen', 'opendesign-go', 'cli-proxy-api', 'cpa')) {
+        Fail-Parse "###$($script:LauncherName): ERROR: cm 仅支持途径 commandcode-goat（gt|tgo）/ deepseek-pay（pay）/ opencode-go（go|cgo）/ opencode-zen（zen）/ opendesign-go（dgo）/ cpa=cli-proxy-api（CLIProxyAPI），当前为 '$providerForModel'###"
         return $false
     }
     if ($script:Agent -eq 'claude') {
@@ -3860,6 +3879,7 @@ function Parse-Arguments {
             'commandcode-goat' { 'tgo' }
             'opendesign-go' { 'dgo' }
             'cli-proxy-api' { 'cpa' }
+            'opencode-zen' { 'zen' }
             default { $providerForModel }
         }
         Write-ErrorLine "###$($script:LauncherName): ERROR: 模型 '$($selection.Model)' 不支持 Codex Responses 协议：$($selection.CodexUnsupportedReason)###"
@@ -3874,6 +3894,7 @@ function Parse-Arguments {
             'commandcode-goat' { 'tgo' }
             'opendesign-go' { 'dgo' }
             'cli-proxy-api' { 'cpa' }
+            'opencode-zen' { 'zen' }
             default { $providerForModel }
         }
         Write-ErrorLine "###$($script:LauncherName): ERROR: 模型 '$($selection.Model)' 不支持 Claude 的 Anthropic Messages 协议：$($selection.ClaudeUnsupportedReason)###"

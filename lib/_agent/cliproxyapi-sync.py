@@ -215,6 +215,101 @@ def clean_alias(model_id):
     return model_id
 
 
+ZEN_FREE_FALLBACK = [
+    ("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash 1214 Free", 200000, ["low", "high", "max"]),
+    ("mimo-v2.6-flash-free", "MiMo-V2.6-Flash Free", 200000, []),
+    ("iceman-free", "Iceman Free", 262144, []),
+    ("nemotron-3.5-super-vl-free", "Nemotron 3.5 Super VL Free", 1048576, ["none", "minimal", "low", "medium", "high", "xhigh"]),
+    ("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning Free", 262144, []),
+    ("hy4-flash-free", "Hy4.1 flash Free", 1048576, ["none", "high"]),
+    ("muse-ember-1.1-free", "Muse Ember 1.1 Free", 1048576, ["minimal", "low", "medium", "high", "xhigh", "max"]),
+    ("flint-v1.1-free", "Flint 1.1 Free", 262144, []),
+]
+
+
+def fetch_zen_free_models():
+    url = "https://opencode.ai/zen/v1/models"
+    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "curl/8.18.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except Exception as exc:
+        eprint("WARN  获取 OpenCode Zen 免费模型清单失败，使用内置回退：%s" % exc)
+        return list(ZEN_FREE_FALLBACK)
+    items = payload.get("data") if isinstance(payload, dict) else None
+    models = []
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if not model_id or "free" not in model_id.lower():
+                continue
+            if str(item.get("type") or "chat").strip().lower() != "chat":
+                continue
+            name = str(item.get("name") or model_id).strip()
+            limit = item.get("limit") if isinstance(item.get("limit"), dict) else {}
+            try:
+                context = int(limit.get("context") or item.get("context_length") or 0)
+            except (TypeError, ValueError):
+                context = 0
+            capabilities = item.get("capabilities") if isinstance(item.get("capabilities"), dict) else {}
+            reasoning = capabilities.get("reasoning") if isinstance(capabilities.get("reasoning"), dict) else {}
+            efforts = reasoning.get("effort") if isinstance(reasoning.get("effort"), list) else []
+            models.append((model_id, name, context, efforts))
+    return models or list(ZEN_FREE_FALLBACK)
+
+
+def build_zen_provider(env_all):
+    api_keys = [value for value in (env_all.get("OPENCODE_ZEN_API_KEY") or []) if value]
+    if not api_keys:
+        api_keys = [value for value in (env_all.get("OPENCODE_GO_API_KEY") or []) if value]
+    if not api_keys:
+        return None
+    models = []
+    for model_id, name, context, efforts in fetch_zen_free_models():
+        entry = {
+            "name": model_id,
+            "alias": model_id,
+            "display-name": name,
+        }
+        if context:
+            entry["max-context-length"] = context
+        entry["is-compat"] = True
+        levels = normalize_levels(efforts)
+        if levels:
+            entry["thinking"] = {"levels": levels}
+        models.append(entry)
+        if context >= 1000000:
+            long_entry = dict(entry)
+            long_entry["alias"] = model_id + "[1m]"
+            long_entry["display-name"] = name + " [1m]"
+            models.append(long_entry)
+    return {
+        "name": "opencode-zen",
+        "priority": 25,
+        "base-url": "https://opencode.ai/zen/v1",
+        "headers": {
+            "User-Agent": "curl/8.18.0",
+            "x-opencode-session": "cli-proxy-api",
+        },
+        "request-scoped-errors": [
+            {
+                "status": 429,
+                "match": ["Free usage limit reached", "usage limit"],
+                "action": "continue-and-cooldown",
+            },
+        ],
+        "connection-pool": {
+            "enabled": True,
+            "idle-conn-timeout": "300s",
+            "max-idle-conns-per-host": 4,
+        },
+        "keys": api_keys,
+        "models": models,
+    }
+
+
 def build_provider_entries(env_values, env_all=None):
     repo_providers = load_repo_providers()
     if env_all is None:
@@ -229,6 +324,9 @@ def build_provider_entries(env_values, env_all=None):
             continue
         if env_key == "CLI_PROXY_API_KEY" or name in ("cli-proxy-api", "cpa"):
             # CLIProxyAPI 自身是聚合代理，不作为自己的上游
+            continue
+        if name == "opencode-zen":
+            # OpenCode Zen 由下方 build_zen_provider 动态生成（仅暴露免费模型并带专用 headers）
             continue
         api_keys = [value for value in (env_all.get(env_key) or []) if value]
         if not api_keys:
@@ -314,6 +412,10 @@ def build_provider_entries(env_values, env_all=None):
         if rules:
             entry["request-scoped-errors"] = rules
         entries.append(entry)
+    if not any(item["name"] == "opencode-zen" for item in entries):
+        zen = build_zen_provider(env_all)
+        if zen:
+            entries.append(zen)
     return entries
 
 

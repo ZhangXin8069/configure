@@ -18,7 +18,7 @@ trap cleanup EXIT HUP INT TERM
 unset DEEPSEEK_PAY_API_KEY OPENCODE_GO_API_KEY OPENCODE_API_KEY DEEPSEEK_API_KEY \
       COMMANDCODE_GOAT_API_KEY COMMAND_CODE_API_KEY COMMANDCODE_MODEL COMMANDCODE_EFFORT \
       COMMANDCODE_REASONING_EFFORT COMMANDCODE_PROVIDER COMMAND_CODE_BIN OPENDESIGN_GO_API_KEY \
-      CLI_PROXY_API_KEY CLI_PROXY_MANAGEMENT_KEY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_MODEL \
+      CLI_PROXY_API_KEY CLI_PROXY_MANAGEMENT_KEY OPENCODE_ZEN_API_KEY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_MODEL \
       ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL \
       CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_EFFORT_LEVEL CLAUDE_MODEL OPENCODE_MODEL OPENCODE_VARIANT \
       CODEX_MODEL CODEX_REASONING_EFFORT CODEX_SANDBOX CODEX_APPROVAL CLAUDE_PROVIDER OPENCODE_PROVIDER \
@@ -131,6 +131,7 @@ case "$(basename -- "$0")" in
         printf 'codex-session-header %s\n' "${CODEX_OPENCODE_SESSION:-}" >> "$FAKE_CALL_LOG"
         printf 'codex-opencode-keys go=%s api=%s\n' \
             "${OPENCODE_GO_API_KEY:-}" "${OPENCODE_API_KEY:-}" >> "$FAKE_CALL_LOG"
+        printf 'codex-zen-key=%s\n' "${OPENCODE_ZEN_API_KEY:-}" >> "$FAKE_CALL_LOG"
         printf 'parent-context launcher=%s agent=%s provider=%s model=%s strength=%s secure=%s\n' \
             "${AGENT_PARENT_LAUNCHER:-}" "${AGENT_PARENT_AGENT:-}" "${AGENT_PARENT_PROVIDER:-}" \
             "${AGENT_PARENT_MODEL:-}" "${AGENT_PARENT_STRENGTH:-}" "${AGENT_PARENT_SECURE:-}" >> "$FAKE_CALL_LOG"
@@ -216,7 +217,7 @@ python3 - "$script_dir/agent-config.json" "$script_dir/agent-custom.json.refer" 
 import json
 import sys
 
-expected = {'deepseek-pay', 'opencode-go', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'}
+expected = {'deepseek-pay', 'opencode-go', 'opencode-zen', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'}
 for path in sys.argv[1:]:
     with open(path, encoding='utf-8') as handle:
         config = json.load(handle)
@@ -224,7 +225,7 @@ for path in sys.argv[1:]:
 with open(sys.argv[1], encoding='utf-8') as handle:
     base = json.load(handle)
 assert set(base['agents']['opencode']['key_providers']) == expected
-for name in ('opencode-go', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'):
+for name in ('opencode-go', 'opencode-zen', 'commandcode-goat', 'opendesign-go', 'cli-proxy-api'):
     provider = base['providers'][name]
     openai_base = provider['base_url'].rstrip('/')
     assert openai_base.endswith('/v1'), (name, openai_base)
@@ -251,6 +252,23 @@ assert cpa_provider['anthropic_base_url'].rstrip('/') == 'https://nat200.natappv
 assert cpa_provider['anthropic_auth'] == 'auth_token', cpa_provider
 assert cpa_provider['wire_api'] == 'responses', cpa_provider
 assert cpa_provider['models_url'] == 'https://nat200.natappvip.cc/v1/models', cpa_provider
+assert 'deepseek-v4.1-flash-free' in cpa_provider['models'], cpa_provider['models'].keys()
+zen_provider = base['providers']['opencode-zen']
+assert zen_provider['env_key'] == 'OPENCODE_ZEN_API_KEY', zen_provider
+assert zen_provider['env_key_fallback'] == 'OPENCODE_GO_API_KEY', zen_provider
+assert zen_provider['base_url'].rstrip('/') == 'https://opencode.ai/zen/v1', zen_provider
+assert zen_provider['anthropic_base_url'].rstrip('/') == 'https://opencode.ai/zen', zen_provider
+assert zen_provider['anthropic_auth'] == 'api_key', zen_provider
+assert zen_provider['opencode_provider_id'] == 'opencode', zen_provider
+assert 'deepseek-v4.1-flash-free' in zen_provider['models'], zen_provider['models'].keys()
+zen_defaults = custom['providers']['opencode-zen']
+assert zen_defaults['default_models'] == {
+    'claude': 'deepseek-v4.1-flash-free',
+    'opencode': 'opencode/deepseek-v4.1-flash-free',
+    'codex': 'deepseek-v4.1-flash-free',
+    'commandcode': 'deepseek-v4.1-flash-free',
+}, zen_defaults
+assert set(zen_defaults['default_strengths'].values()) == {'max'}, zen_defaults
 cpa_defaults = custom['providers']['cli-proxy-api']
 assert cpa_defaults['default_models'] == {
     'claude': 'deepseek-v4.1-flash[1m]',
@@ -260,7 +278,7 @@ assert cpa_defaults['default_models'] == {
 }, cpa_defaults
 assert set(cpa_defaults['default_strengths'].values()) == {'max'}, cpa_defaults
 PY
-printf 'PASS: agent 供应商集合包含 deepseek-pay/opencode-go/commandcode-goat/opendesign-go/cli-proxy-api\n'
+printf 'PASS: agent 供应商集合包含 deepseek-pay/opencode-go/opencode-zen/commandcode-goat/opendesign-go/cli-proxy-api\n'
 
 if ! python3 "$script_dir/agent-protocol-bridge.test.py" >/dev/null 2>&1; then
     fail 'agent-protocol-bridge.py 协议测试失败（单独运行该测试查看详情）'
@@ -322,6 +340,7 @@ run_launcher() {
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
             CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
+            OPENCODE_ZEN_API_KEY="${OPENCODE_ZEN_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -338,6 +357,7 @@ run_launcher() {
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
             CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
+            OPENCODE_ZEN_API_KEY="${OPENCODE_ZEN_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -360,6 +380,7 @@ run_launcher() {
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
             CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
+            OPENCODE_ZEN_API_KEY="${OPENCODE_ZEN_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
         cm) (cd "$repo/nested" && \
@@ -379,6 +400,7 @@ run_launcher() {
             OPENCODE_API_KEY="${OPENCODE_API_KEY:-}" \
             OPENDESIGN_GO_API_KEY="${OPENDESIGN_GO_API_KEY:-}" \
             CLI_PROXY_API_KEY="${CLI_PROXY_API_KEY:-}" \
+            OPENCODE_ZEN_API_KEY="${OPENCODE_ZEN_API_KEY:-}" \
             DEEPSEEK_PAY_API_KEY="${DEEPSEEK_PAY_API_KEY:-}" \
             DEEPSEEK_API_KEY= \
             "$test_root/$name" "$@") ;;
@@ -630,8 +652,9 @@ assert c["default_agent"]=="build"
 assert c["update"]=="disable"
 assert c["model"]=="opencode-go/deepseek-v4.1-flash"
 assert c["agents"]["build"]["model"]=="opencode-go/deepseek-v4.1-flash#max"
-assert set(c["providers"])=={"deepseek","opencode-go"}
+assert set(c["providers"])=={"deepseek","opencode-go","opencode"}
 assert c["providers"]["opencode-go"]["options"]["apiKey"]=="{env:OPENCODE_GO_API_KEY}"
+assert c["providers"]["opencode"]["options"]["apiKey"]=="{env:OPENCODE_ZEN_API_KEY}"
 ' || fail "OpenCode V2 原生配置不正确：$v2_config_json"
 
 v2_tui_before=$(wc -l < "$call_log")
@@ -1845,6 +1868,129 @@ assert cpa['models']['deepseek-v4.1-flash']['reasoningEfforts'] == ['high', 'max
 PY
 rm -f -- "$cpa_cache"
 printf 'PASS: cm cpa 使用缓存模型写入 BYOK providers.json 与 cli-proxy-api/ 前缀\n'
+
+cpa_free_before=$(wc -l < "$call_log")
+set +e
+cpa_free_output=$(CLI_PROXY_API_KEY=test-cpa-key \
+    run_launcher cl "$fake_claude" cpa deepseek-v4.1-flash-free --once 2>&1)
+cpa_free_status=$?
+set -e
+(( cpa_free_status == 0 )) || fail "cl cpa deepseek-v4.1-flash-free 失败：$cpa_free_output"
+cpa_free_new=$(tail -n +$((cpa_free_before + 1)) "$call_log")
+case "$cpa_free_output" in
+    *'未精确匹配'*) fail 'cl cpa deepseek-v4.1-flash-free 不应走模糊回退' ;;
+esac
+assert_contains "$cpa_free_new" 'ANTHROPIC_MODEL=deepseek-v4.1-flash-free'
+printf 'PASS: cl cpa 精确匹配 OpenCode Zen 免费模型 deepseek-v4.1-flash-free\n'
+
+# ---- zen（opencode-zen）：key 缺失回退到 cgo 的 OPENCODE_GO_API_KEY ----
+zen_op_before=$(wc -l < "$call_log")
+set +e
+zen_op_output=$(OPENCODE_GO_API_KEY=test-go-key run_launcher op "$fake_opencode" zen --once 2>&1)
+zen_op_status=$?
+set -e
+(( zen_op_status == 0 )) || fail "op zen 失败：$zen_op_output"
+zen_op_new=$(tail -n +$((zen_op_before + 1)) "$call_log")
+assert_contains "$zen_op_output" 'opencode/deepseek-v4.1-flash-free（途径默认）'
+assert_contains "$zen_op_new" '"model":"opencode/deepseek-v4.1-flash-free","variant":"max"'
+zen_op_config=$(printf '%s\n' "$zen_op_new" | sed -n 's/^opencode-config: //p' | tail -1)
+printf '%s' "$zen_op_config" | python3 -c '
+import json,sys
+c=json.load(sys.stdin)
+p=c["provider"]["opencode"]
+assert p["options"]["apiKey"]=="{env:OPENCODE_ZEN_API_KEY}"
+' || fail "op zen 未通过回退 key 注入 opencode provider：$zen_op_config"
+printf 'PASS: op zen 注入 opencode provider 并用回退 key\n'
+
+zen_cl_before=$(wc -l < "$call_log")
+set +e
+zen_cl_output=$(OPENCODE_GO_API_KEY=test-go-key run_launcher cl "$fake_claude" zen --once 2>&1)
+zen_cl_status=$?
+set -e
+(( zen_cl_status == 0 )) || fail "cl zen 失败：$zen_cl_output"
+zen_cl_new=$(tail -n +$((zen_cl_before + 1)) "$call_log")
+case "$zen_cl_output" in
+    *'bridge:'*) fail 'cl zen 应直连 Zen /v1/messages，不应启动协议桥' ;;
+esac
+assert_contains "$zen_cl_new" 'ANTHROPIC_BASE_URL=https://opencode.ai/zen'
+assert_contains "$zen_cl_new" 'ANTHROPIC_MODEL=deepseek-v4.1-flash-free'
+assert_contains "$zen_cl_new" 'ANTHROPIC_API_KEY=test-go-key'
+assert_contains "$zen_cl_new" 'printenv OPENCODE_ZEN_API_KEY'
+printf 'PASS: cl zen 直连 Anthropic 根并回退 cgo key\n'
+
+zen_cl2_before=$(wc -l < "$call_log")
+set +e
+zen_cl2_output=$(OPENCODE_GO_API_KEY=go-key OPENCODE_ZEN_API_KEY=zen-key \
+    run_launcher cl "$fake_claude" zen --once 2>&1)
+zen_cl2_status=$?
+set -e
+(( zen_cl2_status == 0 )) || fail "cl zen 独立 key 失败：$zen_cl2_output"
+zen_cl2_new=$(tail -n +$((zen_cl2_before + 1)) "$call_log")
+assert_contains "$zen_cl2_new" 'ANTHROPIC_API_KEY=zen-key'
+printf 'PASS: cl zen 优先使用独立的 OPENCODE_ZEN_API_KEY\n'
+
+zen_co_before=$(wc -l < "$call_log")
+set +e
+zen_co_output=$(OPENCODE_GO_API_KEY=test-go-key run_launcher co "$fake_codex" zen --once 2>&1)
+zen_co_status=$?
+set -e
+(( zen_co_status == 0 )) || fail "co zen 失败：$zen_co_output"
+zen_co_new=$(tail -n +$((zen_co_before + 1)) "$call_log")
+case "$zen_co_output" in
+    *'bridge:'*) fail 'co zen 应直连 Zen /v1/responses，不应启动协议桥' ;;
+esac
+assert_contains "$zen_co_output" 'provider: opencode-zen | tier=standard'
+assert_contains "$zen_co_new" 'model_provider="opencode-zen"'
+assert_contains "$zen_co_new" 'model_providers.opencode-zen.base_url="https://opencode.ai/zen/v1"'
+assert_contains "$zen_co_new" 'model_providers.opencode-zen.env_key="OPENCODE_ZEN_API_KEY"'
+assert_contains "$zen_co_new" 'model_providers.opencode-zen.wire_api="responses"'
+assert_contains "$zen_co_new" 'codex-zen-key=test-go-key'
+assert_contains "$zen_co_new" 'model_reasoning_effort="max"'
+printf 'PASS: co zen 直连 Responses 并回退 cgo key\n'
+
+zen_cache="$data/cache/provider-models/opencode-zen.json"
+mkdir -p "$(dirname -- "$zen_cache")"
+cat > "$zen_cache" <<'JSON'
+{
+  "schema": "agent-model-catalog/v1",
+  "provider": "opencode-zen",
+  "updated_at": 0,
+  "sources": ["test"],
+  "models": {
+    "deepseek-v4.1-flash-free": {
+      "id": "deepseek-v4.1-flash-free",
+      "context_window": 200000,
+      "supported_strengths": ["low", "high", "max"]
+    }
+  }
+}
+JSON
+zen_cm_before=$(wc -l < "$call_log")
+set +e
+zen_cm_output=$(OPENCODE_GO_API_KEY=test-go-key \
+    run_launcher cm "$fake_commandcode" zen --once 2>&1)
+zen_cm_status=$?
+set -e
+(( zen_cm_status == 0 )) || fail "cm zen 失败：$zen_cm_output"
+zen_cm_new=$(tail -n +$((zen_cm_before + 1)) "$call_log")
+assert_contains "$zen_cm_output" 'Command Code: opencode-zen/deepseek-v4.1-flash-free'
+assert_contains "$zen_cm_output" 'provider: opencode-zen (BYOK)'
+assert_contains "$zen_cm_new" '--model opencode-zen/deepseek-v4.1-flash-free --effort max'
+python3 - "$commandcode_home/.commandcode/providers.json" <<'PY' || fail 'cm zen 未写入正确的 BYOK provider'
+import json
+import sys
+
+with open(sys.argv[1], encoding='utf-8') as handle:
+    providers = json.load(handle)['provider']
+zen = providers['opencode-zen']
+assert zen['baseURL'] == 'https://opencode.ai/zen/v1', zen
+assert zen['apiKey'] == '$OPENCODE_ZEN_API_KEY', zen
+assert 'deepseek-v4.1-flash-free' in zen['models'], zen
+assert zen['models']['deepseek-v4.1-flash-free']['contextWindow'] == 200000, zen
+assert zen['models']['deepseek-v4.1-flash-free']['reasoningEfforts'] == ['low', 'high', 'max'], zen
+PY
+rm -f -- "$zen_cache"
+printf 'PASS: cm zen 使用缓存模型写入 BYOK providers.json 与 opencode-zen/ 前缀\n'
 
 go_key_precedence_output=$(OPENCODE_GO_API_KEY=go-first OPENCODE_API_KEY=api-third \
     run_launcher co "$fake_codex" go --once 2>&1)
