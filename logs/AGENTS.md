@@ -1825,3 +1825,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## form-pyqcu-absorb - final - 2026-12-29 11:17:25 +0800
+- 主任务: 吸收 PyQCU 注释/readthedocs/README/复杂库框架约定到 skills/form
+- 日志文件: logs/v2026122911.txt
+- 文件大小: 10444 bytes
+- 触发原因: 任务完成
+- 关键内容: 吸收 PyQCU 注释语言分层、README 用户契约、RTD 配置与构建门、复杂库框架约定到 skills/form；增强 form-audit 的 README/RTD 信号与回归，全部门禁通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

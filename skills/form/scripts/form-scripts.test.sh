@@ -26,6 +26,7 @@ make_repo() {
 complex="$TMP_ROOT/PyQCU"
 make_repo "$complex"
 mkdir -p "$complex/pyqcu" "$complex/docs" "$complex/logs" "$complex/Misc"
+printf '' >"$complex/README.md"
 printf '' >"$complex/pyqcu/GoodName.py"
 printf '' >"$complex/pyqcu/dev26_1_solver.py"
 printf '' >"$complex/pyqcu/test_bad.py"
@@ -81,6 +82,7 @@ make_repo "$simple"
 for dir in bin lib data docs logs refer skills hooks plugins tools static; do
   mkdir -p "$simple/$dir"
 done
+printf '' >"$simple/README.md"
 printf '' >"$simple/bin/agent-dispatch.sh"
 printf '' >"$simple/bin/agent.test.sh"
 printf '' >"$simple/lib/env.sh"
@@ -120,6 +122,55 @@ simple_output=$("$AUDIT" --root "$simple" --strict 2>/dev/null)
 [[ -z "$simple_output" ]] || fail "simple fixture should pass audit"
 "$DATA_TRACKING" --root "$simple" --quiet ||
   fail "data tracking guard should pass the clean fixture"
+
+rtd_repo="$TMP_ROOT/PyRTD"
+make_repo "$rtd_repo"
+mkdir -p "$rtd_repo/pyrtd" "$rtd_repo/docs/en/guide" "$rtd_repo/logs"
+printf '' >"$rtd_repo/README.md"
+printf '' >"$rtd_repo/pyrtd/__init__.py"
+printf 'version: 2\n' >"$rtd_repo/docs/en/.readthedocs.yaml"
+printf '' >"$rtd_repo/docs/en/conf.py"
+printf '' >"$rtd_repo/docs/en/index.rst"
+printf '' >"$rtd_repo/docs/en/requirements.txt"
+printf '# example\n' >"$rtd_repo/docs/en/guide/demo.py"
+printf '_build/\n' >"$rtd_repo/docs/.gitignore"
+git -C "$rtd_repo" add -f .
+
+rtd_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
+[[ -z "$rtd_output" ]] || fail "compliant RTD fixture should pass audit"
+
+printf 'version: 2\n' >"$rtd_repo/.readthedocs.yaml"
+git -C "$rtd_repo" add -- .readthedocs.yaml
+set +e
+rtd_conflict_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
+rtd_conflict_status=$?
+set -e
+[[ "$rtd_conflict_status" -eq 1 ]] || fail "root RTD config conflict should fail strict audit"
+grep -q $'^WARNING\tRTD_CONFIG_LAYOUT\t.readthedocs.yaml\t' <<<"$rtd_conflict_output" ||
+  fail "missing RTD_CONFIG_LAYOUT finding"
+git -C "$rtd_repo" rm -q --cached .readthedocs.yaml
+rm -f "$rtd_repo/.readthedocs.yaml"
+
+printf '**/\n' >"$rtd_repo/docs/.gitignore"
+git -C "$rtd_repo" add -- docs/.gitignore
+set +e
+rtd_ignored_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
+rtd_ignored_status=$?
+set -e
+[[ "$rtd_ignored_status" -eq 1 ]] || fail "ignored RTD source should fail strict audit"
+grep -q $'^WARNING\tRTD_DOCS_IGNORED\tdocs/en/conf.py\t' <<<"$rtd_ignored_output" ||
+  fail "missing RTD_DOCS_IGNORED finding"
+
+printf '_build/\n' >"$rtd_repo/docs/.gitignore"
+git -C "$rtd_repo" add -- docs/.gitignore
+git -C "$rtd_repo" rm -q -f --cached README.md
+set +e
+readme_missing_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
+readme_missing_status=$?
+set -e
+[[ "$readme_missing_status" -eq 1 ]] || fail "missing root README should fail strict audit"
+grep -q $'^WARNING\tREADME_MISSING\tREADME.md\t' <<<"$readme_missing_output" ||
+  fail "missing README_MISSING finding"
 
 data_repo="$TMP_ROOT/data-tracking-repo"
 make_repo "$data_repo"
@@ -205,7 +256,8 @@ printf '# Sources\n\n- https://example.invalid/team/FakeSub.git\n' \
 printf '' >"$reference_repo/refer/git-rep/Vendored/docs/analy.tex"
 printf '' >"$reference_repo/refer/git-rep/Vendored/docs/pure.pdf"
 printf 'anchor\n' >"$reference_repo/anchor.txt"
-git -C "$reference_repo" add anchor.txt
+printf '' >"$reference_repo/README.md"
+git -C "$reference_repo" add anchor.txt README.md
 git -C "$reference_repo" commit -qm init
 anchor_sha=$(git -C "$reference_repo" rev-parse HEAD)
 cat >"$reference_repo/.gitmodules" <<'EOF'

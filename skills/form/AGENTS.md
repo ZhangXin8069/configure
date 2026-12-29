@@ -14,8 +14,14 @@
 
 `scripts/form-audit.sh`、`scripts/form-large-files-check.sh`、`scripts/form-data-tracking-check.sh`
 和 `scripts/form-snapshot-verify.sh` 必须保持只读；审计脚本报告路径/布局候选冲突（含
-`refer/git-rep` 子库元数据、README 来源/致谢和分析文档位置），大文件脚本报告超限暂存
+`refer/git-rep` 子库元数据、README 来源/致谢和分析文档位置，根 `README.md` 缺失
+`README_MISSING`，根与 per-language `.readthedocs.yaml` 并存 `RTD_CONFIG_LAYOUT`，RTD 源
+文件被 `docs/.gitignore` 忽略 `RTD_DOCS_IGNORED`），大文件脚本报告超限暂存
 内容，data 脚本强制三个契约文件白名单与 cache 忽略盾，快照脚本校验离线参考。
+`references/documentation-and-comments.md` 固化注释/文档语言分层、README 用户契约结构与
+Read the Docs/Sphinx 站点配置和构建门；`references/large-project-framework.md` 固化复杂库
+根文件白名单、docs/logs/tag 生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数
+和审计豁免登记；任务涉及对应分支时按 `SKILL.md` 指针读取。
 `scripts/form-agents-sync.sh` 只更新根 `AGENTS.md` 的
 `form-skill` 标记块，不改写块外本地约定。任何仓库修复都由 `SKILL.md` 的批准流程驱动。
 所有目录的 agent 指令文件统一使用 `AGENTS.md`；`AGENT.md` 是历史输入错误。两者在同一

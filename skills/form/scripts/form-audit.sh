@@ -82,6 +82,9 @@ else
   REPO_CLASS=simple
 fi
 LOWER_REPO_NAME=$(printf '%s' "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
+RTD_DOC_DIRS=$'\n'
+RTD_ROOT_CONFIG=0
+HAS_ROOT_README=0
 
 declare -a ALLOWED_TOP=(data docs logs refer skills)
 if [[ "$REPO_CLASS" == complex ]]; then
@@ -198,6 +201,36 @@ path_has_tag_name() {
   [[ "$path" =~ (^|[/._-])(stab|dev|bug|test)[0-9]+(_[0-9]+)*([/._-]|$) ]]
 }
 
+is_rtd_source_path() {
+  local path=$1 dir
+  while IFS= read -r dir; do
+    [[ -n "$dir" ]] || continue
+    [[ "$path" == "$dir/"* ]] && return 0
+  done <<<"$RTD_DOC_DIRS"
+  return 1
+}
+
+while IFS= read -r -d '' path; do
+  case "$path" in
+    .readthedocs.yaml)
+      RTD_ROOT_CONFIG=1
+      ;;
+    README.md)
+      HAS_ROOT_README=1
+      ;;
+    docs/*/.readthedocs.yaml)
+      rel=${path#docs/}
+      lang=${rel%%/*}
+      if [[ -n "$lang" && "$rel" == "$lang/.readthedocs.yaml" ]]; then
+        case "$RTD_DOC_DIRS" in
+          *$'\n'"docs/$lang"$'\n'*) ;;
+          *) RTD_DOC_DIRS="${RTD_DOC_DIRS}docs/$lang"$'\n' ;;
+        esac
+      fi
+      ;;
+  esac
+done < <(git -C "$ROOT" ls-files -z)
+
 SEEN_TOP=$'\n'
 while IFS= read -r -d '' path; do
   [[ "$path" == */* ]] || continue
@@ -252,13 +285,17 @@ while IFS= read -r -d '' path; do
   case "$path" in
     docs/.gitignore) ;;
     docs/*)
-      case "$ext" in
-        tex|pdf|md|png|jpg|jpeg|gif|svg|webp) ;;
-        *)
-          report WARNING DOC_EXTENSION "$path" \
-            "docs/ only allows task documents and image attachments"
-          ;;
-      esac
+      if is_rtd_source_path "$path"; then
+        :
+      else
+        case "$ext" in
+          tex|pdf|md|png|jpg|jpeg|gif|svg|webp) ;;
+          *)
+            report WARNING DOC_EXTENSION "$path" \
+              "docs/ only allows task documents and image attachments"
+            ;;
+        esac
+      fi
       ;;
   esac
 
@@ -324,6 +361,26 @@ while IFS= read -r -d '' path; do
     esac
   fi
 done < <(git -C "$ROOT" ls-files -z)
+
+if ((HAS_ROOT_README == 0)); then
+  report WARNING README_MISSING README.md \
+    "repository root requires README.md documenting the user contract"
+fi
+
+if ((RTD_ROOT_CONFIG == 1)) && [[ "$RTD_DOC_DIRS" != $'\n' ]]; then
+  report WARNING RTD_CONFIG_LAYOUT .readthedocs.yaml \
+    "root .readthedocs.yaml conflicts with per-language docs/<lang>/.readthedocs.yaml"
+fi
+
+while IFS= read -r rtd_dir; do
+  [[ -n "$rtd_dir" ]] || continue
+  for rtd_probe in conf.py index.rst requirements.txt; do
+    if git -C "$ROOT" check-ignore --no-index -q "$rtd_dir/$rtd_probe"; then
+      report WARNING RTD_DOCS_IGNORED "$rtd_dir/$rtd_probe" \
+        "Read the Docs source path is ignored by gitignore; negate docs/<lang>/ rules"
+    fi
+  done
+done <<<"$RTD_DOC_DIRS"
 
 while IFS= read -r -d '' path; do
   case "$path" in

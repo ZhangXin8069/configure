@@ -111,6 +111,18 @@ agent 日志也允许带连字符的时间格式：
 `.md` 索引文件。agent 日志的具体写入、章节完整性和大小上限由 `log` 技能负责，
 form 负责路径、命名和索引位置审计。
 
+### 3.3 README 与文档站点命名
+
+- 用户 README 使用成对文件名：`README.md` 与 `README.<lang>.md`（如 `README.zh-CN.md`）；
+  根 `README.md` 是任何库的最低用户契约。
+- 多语言文档站点源目录为 `docs/<lang>/`，其中 `.readthedocs.yaml`、`conf.py`、
+  `index.rst`、`requirements.txt` 和 `guide/*.py` 是工具强制名称，属于名称例外；必须在目标库
+  登记，并保持 `docs/<lang>/.readthedocs.yaml` 与根 `.readthedocs.yaml` 二选一。
+- `docs/<lang>/` 是站点构建输入，不是 `docs/` 顶层任务研究报告；其文件不套用 `docs/` 顶层
+  仅 md/tex/pdf 的限制，`form-audit.sh` 在检测到 `.readthedocs.yaml` 时将整个语言目录视为
+  站点源目录并豁免 `DOC_EXTENSION`。完整文档/README/RTD 约定见
+  `documentation-and-comments.md`。
+
 ## 4. 例外判定
 
 只允许因可观察语义使用例外：

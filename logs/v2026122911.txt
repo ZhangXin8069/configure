@@ -1,0 +1,94 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-29 11:17:25 +0800
+批次: form-pyqcu-absorb
+主任务: 吸收 PyQCU 注释/readthedocs/README/复杂库框架约定到 skills/form
+触发原因: 任务完成
+摘要: 吸收 PyQCU 注释语言分层、README 用户契约、RTD 配置与构建门、复杂库框架约定到 skills/form；增强 form-audit 的 README/RTD 信号与回归，全部门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 吸收 PyQCU 约定（来源、许可与吸收矩阵）
+- 目标: 吸收 PyQCU（/home/zhangxin/PyQCU，MIT License，commit 404fc2d9f83d6d9ad63b38d388f18a73295e41ef）的注释、Read the Docs、README 与复杂库整体框架约定到 skills/form。
+- 命令/操作: 只读检索 PyQCU AGENTS.md、README.md/README.zh-CN.md、docs/AGENTS.md、docs/ORGANIZATION.md、docs/{en,zh}/.readthedocs.yaml、docs/{en,zh}/conf.py、docs/.gitignore、skills/pyqcu-form/**、skills/pyqcu-docs/**、logs/AGENTS.md 与核心代码注释样例（pyqcu/cann/__init__.py、pyqcu/_mrhs.py、cpp/cuda/qcu/include/define.h）。
+- 关键输出:
+  - 注释语言分层：复杂库第一方代码注释/docstring 统一英文，docs/logs/skills 中文为主，README/RTD 中英并行；历史日志只读保留原文（AGENTS.md:61）。
+  - README：双语成对，第一屏用户契约（定位/能力表/致谢/安装验证/API/输入输出/状态语义/文档/仓库/许可），For developers 后置（README.md:1-347）。
+  - RTD：per-language docs/<lang>/.readthedocs.yaml（根不设），conf.py 不 import 包，docs/.gitignore 只挡 _build 或成对否定，-W 构建门，示例断言/docs-skip，双语围栏逐字节一致，版本同步点，按页线上验证（skills/pyqcu-docs/references/readthedocs-release.md:17-260）。
+  - 复杂库框架：根文件白名单与例外，跨目录单一权威实体，logs/tag 报告四步生命周期，正式/非正式测试端口分层，sdist 白名单/MANIFEST 闸门，技能索引计数，审计豁免登记（docs/ORGANIZATION.md、packaging-delivery.md、logs/AGENTS.md）。
+- 吸收矩阵（candidate → 处置 → 目标）:
+  1. 注释语言分层与 docstring/ALGORITHM-NOTE 约定 → adapt → references/documentation-and-comments.md §1、SKILL 原则 12/错误表、根 AGENTS 文档与注释条。
+  2. README 用户契约与双语结构 → adapt → documentation-and-comments.md §2、naming-and-layout.md §3.3、form-audit README_MISSING。
+  3. Read the Docs 配置/构建门 → adapt → documentation-and-comments.md §3-4、SKILL 验收/错误、form-audit RTD 检查。
+  4. 复杂库整体框架（根白名单/单一实体/tag 生命周期/测试端口/sdist/技能计数/豁免登记） → adapt → references/large-project-framework.md、SKILL 原则/步骤/验收。
+  5. 多远端四端核验与发布台账 → adapt → large-project-framework.md §5.3。
+  6. PyQCU 专有名称（包名/内核名/slug/量子色动力学路径） → reference-only → 仅作证据示例，不写成通用规则。
+  7. PyQCU 专有审计豁免路径（历史资产目录/特定测试脚本） → reject → 只吸收“精确登记豁免”的原则，不复制具体项目例外。
+- 退出码: 0（只读检索与文档写入成功）
+- 证据与判断: 所有约定来源固定到路径:行号与 commit；可迁移的通用规则进入 form，项目专有项不复制。
+
+### S2 — skills/form 更新与审计增强
+- 目标: 将吸收结果落为可执行的 form skill 更新与确定性审计信号。
+- 命令/操作: 新增 references/documentation-and-comments.md 与 references/large-project-framework.md；更新 SKILL.md（配置特化、原则 12、参考文件读取分支、Step 2 审计项、验收矩阵、错误处理）；更新 naming-and-layout.md §3.3、skills/form/AGENTS.md、skills/AGENTS.md（参考列表、互鉴表、技能表）、根 AGENTS.md form 区块；增强 form-audit.sh 与 form-scripts.test.sh。
+- 关键输出: 新增确定性信号 README_MISSING、RTD_CONFIG_LAYOUT、RTD_DOCS_IGNORED；存在 docs/<lang>/.readthedocs.yaml 时将该语言目录视为 RTD 站点源目录并豁免 DOC_EXTENSION；新增合成仓库回归覆盖合法 RTD、根配置冲突、源文件被忽略、根 README 缺失；SKILL.md 498 行（<500）；技能数仍为 35/35。
+- 退出码: 0
+- 证据与判断: form-scripts.test.sh PASS；form-audit --root . --strict --quiet exit 0；configure-check errors=0。
+
+### S3 — 验证与门禁
+- 目标: 确认文档/脚本更新无回归、无越界。
+- 命令/操作: `bash -n skills/form/scripts/form-audit.sh skills/form/scripts/form-scripts.test.sh`；`bash skills/form/scripts/form-scripts.test.sh`；`bash skills/form/scripts/form-audit.sh --root . --strict --quiet`；`bash skills/form/scripts/form-snapshot-verify.sh --quiet`；`bash skills/form/scripts/form-data-tracking-check.sh --root . --quiet`；`bash tools/configure-check.sh`；`git diff --check`。
+- 关键输出: form script tests: PASS；audit/snapshot/data 均 exit 0；configure-check skills=35 errors=0 warnings=1（既有 plugins 无可加载插件 warning）；git diff --check 无输出。
+- 退出码: 0（configure-check 含 1 既有 WARN）
+- 证据与判断: 改动只涉及 skills/form、skills/AGENTS.md 与根 AGENTS.md form 区块；未访问或复制 PyQCU 代码/数据/日志内容。
+
+## 验证与证据
+- 测试/检查: form-scripts.test.sh、form-audit、form-snapshot-verify、form-data-tracking-check、configure-check、bash -n、git diff --check
+- 结果: 全部通过（configure-check 仅既有 plugins 索引 WARN）
+- 未验证项: 未在 PyQCU 本身执行新的 RTD 构建或文档示例门（仅吸收规范）；未修改 source-snapshots，快照哈希无需变化
+
+## 变更与产物
+- 文件: skills/form/references/documentation-and-comments.md（新增）、skills/form/references/large-project-framework.md（新增）、skills/form/SKILL.md、skills/form/references/naming-and-layout.md、skills/form/AGENTS.md、skills/form/scripts/form-audit.sh、skills/form/scripts/form-scripts.test.sh、skills/AGENTS.md、AGENTS.md、logs/AGENTS.md、本日志
+- 产物: 本日志；更新后的 form 技能与审计回归
+- 未改动范围: 未修改 PyQCU 目录、未复制外部代码/日志、未修改系统配置
+
+## 风险、限制与下一步
+- 风险: README_MISSING 是新 WARNING 信号；无 README 的仓库会在 strict 审计下命中，需按规则补 README 或精确豁免。
+- 阻塞: 无
+- 下一步: 按 rule 条件式交付闸门提交、推送当前分支并创建/推送 dev80 标签。
+
+## 用户输入指令
+吸收{~/PyQCU[例如skills和docs和logs和相关代码注释]}中的[注释,readthedocs,README,整体框架(大项目类)]的约定与经验到skills/form,作为进一步skill更新
+
+## Agent 全文报告
+--- report begin ---
+✓ 吸收完成：PyQCU 注释 / Read the Docs / README / 复杂库整体框架约定已落入 `skills/form`
+
+状态：finished
+
+## 改动内容
+- 新增 `skills/form/references/documentation-and-comments.md`：注释与文档语言分层（复杂库第一方代码注释/docstring 规范英文、docs/logs/skills 中文、README/RTD 中英并行、ALGORITHM-NOTE 头部协议块）、README 用户契约结构与开发材料后置、Read the Docs per-language 配置/`docs/.gitignore`/`conf.py`/`-W` 构建门/示例断言/双语围栏/版本同步点/线上按页验证，附 PyQCU 来源与行号证据。
+- 新增 `skills/form/references/large-project-framework.md`：复杂库根文件白名单与根入口例外、跨目录单一权威实体、logs/tag 报告四步生命周期、正式/非正式测试端口分层、根 `.gitignore` 白名单与 `MANIFEST.in`/sdist 闸门、多远端核验与发布台账、技能索引计数、审计豁免登记。
+- 更新 `skills/form/SKILL.md`：配置特化说明、核心原则 12（文档分层与用户契约）、参考文件读取分支、Step 2 新增审计项 10、验收矩阵 2 行、错误处理 4 行；保持 498 行（<500）。
+- 更新 `skills/form/references/naming-and-layout.md`：新增 §3.3 README 与文档站点命名（双语 README、RTD 固定文件名例外与站点源目录约定）。
+- 更新 `skills/form/AGENTS.md`、`skills/AGENTS.md`（参考列表、互鉴表、技能表行）与根 `AGENTS.md` 的 form 区块（文档与注释约定）。
+- 增强 `skills/form/scripts/form-audit.sh`：新增 `README_MISSING`、`RTD_CONFIG_LAYOUT`、`RTD_DOCS_IGNORED` 信号；存在 `docs/<lang>/.readthedocs.yaml` 时将该语言目录视为 RTD 站点源目录并豁免 `DOC_EXTENSION`。
+- 增强 `skills/form/scripts/form-scripts.test.sh`：新增合法 RTD 布局、根配置冲突、RTD 源被 `.gitignore` 忽略、根 README 缺失的合成仓库回归。
+
+## 推理依据
+- 来源固定：PyQCU MIT License，commit `404fc2d9f83d6d9ad63b38d388f18a73295e41ef`；证据路径与行号写入两份新 reference 的「来源与证据」节。
+- 吸收矩阵：注释语言分层、README 用户契约、RTD 配置与构建门、复杂库框架、多远端交付 5 组通用约定 → `adapt`；PyQCU 专有名称/slug → `reference-only`；PyQCU 专有审计豁免路径 → `reject`（只吸收“精确登记豁免”的原则）。
+- 遵循分级披露：细节进入 `references/`，`SKILL.md` 只加入读取分支、原则、验收与错误处理指针；`form-audit.sh` 把 README/RTD 中可确定判定的布局规则变成确定性基线信号。
+
+## 验证结果
+- `bash -n skills/form/scripts/form-audit.sh skills/form/scripts/form-scripts.test.sh`：通过。
+- `bash skills/form/scripts/form-scripts.test.sh`：`form script tests: PASS`。
+- `bash skills/form/scripts/form-audit.sh --root . --strict --quiet`：exit 0。
+- `bash skills/form/scripts/form-snapshot-verify.sh --quiet`：exit 0。
+- `bash skills/form/scripts/form-data-tracking-check.sh --root . --quiet`：exit 0。
+- `bash tools/configure-check.sh`：skills=35、errors=0、warnings=1（既有 plugins 无可加载插件 WARN）。
+- `git diff --check`：无输出。
+- 未验证项：未在 PyQCU 仓库内重新执行 RTD/Sphinx 构建（本次只吸收规范并更新 form 技能）。
+
+## 后续步骤
+- 按 `rule` 条件式交付闸门提交任务文件与 `logs/AGENTS.md`/本日志，推送 `origin main` 并创建/推送非破坏性 `dev80` 标签后回读远程对象。
+--- report end ---
