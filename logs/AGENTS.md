@@ -1852,3 +1852,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## dev81 - stage - 2026-12-29 12:40:53 +0800
+- 主任务: dev81 打标与推送（PyQCU RTD 站点结构补齐）
+- 日志文件: logs/v202612291240.txt
+- 文件大小: 2983 bytes
+- 触发原因: 阶段成果
+- 关键内容: dev81 tag + push；目标 97d56ba0；远程分支/标签对象一致
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

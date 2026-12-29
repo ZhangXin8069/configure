@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-29 12:40:53 +0800
+批次: dev81
+主任务: dev81 打标与推送（PyQCU RTD 站点结构补齐）
+触发原因: 阶段成果
+摘要: dev81 tag + push；目标 97d56ba0；远程分支/标签对象一致
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — push~tag：创建 dev81 并同步远程
+- 目标: 对当前 main（PyQCU RTD 站点结构补齐与阶段日志交付）执行 push~tag，创建开发快照标签并同步远程。
+- 命令/操作: `git status --short --branch`；`tag-baseline.sh --latest`（基线 dev80）；`git log/diff --stat dev80..HEAD`；`tag-chain.sh --check --remote origin`；`git fetch --prune origin`；`git merge-base --is-ancestor origin/main HEAD`；`git push origin main`；`git tag -a dev81 -m "follow dev80, ...; [claude code]."`；`git push origin dev81`；`git ls-remote origin refs/heads/main refs/tags/dev81 'refs/tags/dev81^{}'`。
+- 关键输出: 基线 dev80；dev80..HEAD 两个提交：`90850650 docs(log): archive dev80 tag operation`、`97d56ba0 docs(form): 补齐 PyQCU RTD 站点结构范例`（5 文件，+145/-9）；标签对象 `fdf97af0073cf045bc3e5d016077016bf1686e40`，peeled commit `97d56ba08695a2a0995f00cc9d5facb3eeb234fd`；远程 `refs/heads/main`、`refs/tags/dev81` 与 peeled 对象全部一致。
+- 退出码: 0
+- 证据与判断: `origin/main` 为 HEAD 祖先可 fast-forward；分支已同步（Everything up-to-date），`dev81` 已创建并推送；`tag-chain.sh --check --remote origin` 仍报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签。
+
+## 验证与证据
+- 测试/检查: `tag-baseline.sh --latest`、`tag-chain.sh --check --remote origin`、`git fetch`、`merge-base --is-ancestor`、`git ls-remote`、`git diff --stat dev80..HEAD`
+- 结果: 分支与标签同步完成，本地/远程对象一致
+- 未验证项: 既有标签链历史问题（`bug2`/`dev76`）按规则未改写
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本阶段日志
+- 产物: 注释标签 `dev81`（指向 `97d56ba0`）
+- 未改动范围: 既有提交内容、代码与已推送标签
+
+## 用户输入指令
+push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev81 已创建并推送（finished）
+
+- 类型/编号: dev81（dev 开发快照，tagger 时间基线 dev80）
+- 标签消息: follow dev80, 1. 补齐 form-skill 的 PyQCU RTD 站点结构范例（双站每侧 15 文件、七节页面与 index.rst caption toctree、conf.py/requirements/.readthedocs.yaml 与自检）; 2. 归档 dev80 标签操作与 RTD 结构补齐阶段日志; [claude code].
+- 目标提交: 97d56ba0（main 已同步 origin/main）
+- 验证: 远程 `refs/tags/dev81` 对象 `fdf97af0073cf045bc3e5d016077016bf1686e40` 与 peeled commit `97d56ba0` 均与本地一致
+- 备注: `tag-chain.sh --check --remote origin` 仍报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签
+--- report end ---
