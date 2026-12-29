@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-29 12:38:33 +0800
+批次: form-rtd-fix
+主任务: 补齐 PyQCU RTD 站点结构范例到 skills/form
+触发原因: 阶段成果
+摘要: 补齐 PyQCU RTD 双站七节站点结构表述、配置字段、自检与来源证据，全部门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 补齐 PyQCU RTD 站点结构范例
+- 目标: 回应用户指出“新 form-skill 没有 PyQCU RTD 结构表述”，把 PyQCU 的 RTD 站点结构作为明确范例补入 `skills/form`。
+- 命令/操作: 只读复核 PyQCU `docs/en|zh` 15 个跟踪文件/侧（共 30）、`docs/{en,zh}/conf.py`、`docs/zh/index.rst` 七个 caption；在 `references/documentation-and-comments.md` 新增 §3.2「站点结构范例（PyQCU）」，原 3.2–3.6 顺延为 3.3–3.7；同步审计清单第 3 项与 §5 来源证据；更新 `SKILL.md` 参考文件条目描述。
+- 关键输出: 明确 per-language 双站 `docs/en`、`docs/zh` 每侧 15 文件组成（4 配置 + 7 页面 + 4 guide 脚本）；七节顺序与中英 `index.rst` 七个 caption toctree；`conf.py` 字面量配置（含 zh 侧 `language = "zh_CN"`/`html_search_language = "zh"`）；`requirements.txt` 下限；`.readthedocs.yaml` 具体字段；`git ls-files docs/en docs/zh | wc -l` 每侧 15 自检；线上 URL 形态。
+- 退出码: 0
+- 证据与判断: 前次吸收过度抽象，只保留通用条款而遗漏站点结构；本次以固定 commit 证据补齐，并标注其他库可按领域拆页但 per-language 双站/配置形态/构建门照用。
+
+## 验证与证据
+- 测试/检查: `bash -n`、`form-scripts.test.sh`、`form-audit --root . --strict --quiet`、`form-snapshot-verify --quiet`、`form-data-tracking-check --root . --quiet`、`configure-check`、`git diff --check`
+- 结果: 全部通过（configure-check errors=0，仅既有 plugins WARN）；`SKILL.md` 498 行
+- 未验证项: 未在 PyQCU 内重新运行 RTD/Sphinx 构建（本次为规范文档补齐）
+
+## 变更与产物
+- 文件: `skills/form/references/documentation-and-comments.md`、`skills/form/SKILL.md`、本日志、`logs/AGENTS.md`
+- 产物: 本日志
+- 未改动范围: 脚本、测试与既有标签
+
+## 用户输入指令
+为什么没有pyqcu的rtd结构的表述?
+
+## Agent 全文报告
+--- report begin ---
+已补齐 PyQCU RTD 站点结构表述（finished）
+
+- 新增 `skills/form/references/documentation-and-comments.md` §3.2「站点结构范例（PyQCU）」：docs/en、docs/zh 两套独立 Sphinx 源，每侧 15 个跟踪文件（.readthedocs.yaml、conf.py、index.rst、requirements.txt、七节页面 acknowledgements/overview/quickstart/core/auxiliary/install/supplement + guide/ 四个源码检出脚本）；七节顺序与中英 index.rst 七个 caption toctree；index.rst 只放标题/定位/安装块/toctree；conf.py 字面量配置（version="0.1"、release 补丁号、myst_parser、source_suffix、sphinx_rtd_theme、exclude_patterns；中文侧 language="zh_CN"、html_search_language="zh"）；requirements 下限；.readthedocs.yaml 字段；每侧 15 文件自检与线上 URL 形态。
+- 原 §3.2–3.6 顺延为 §3.3–3.7；§4 审计清单与 §5 来源证据同步补充；SKILL.md 参考文件条目补充“站点结构（per-language 双站、七节页面与 index.rst toctree、conf.py/依赖）”。
+- 原因说明：上一次吸收时按“通用条款”抽象，遗漏了 PyQCU 具体站点结构；本次按用户指正补齐并以 PyQCU commit 404fc2d9 为固定来源。
+- 验证：form-scripts.test.sh PASS；form-audit/snapshot/data-tracking 均 exit 0；configure-check errors=0；git diff --check 无输出；SKILL.md 498 行。
+--- report end ---

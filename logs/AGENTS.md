@@ -1843,3 +1843,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## form-rtd-fix - stage - 2026-12-29 12:38:33 +0800
+- 主任务: 补齐 PyQCU RTD 站点结构范例到 skills/form
+- 日志文件: logs/v202612291238.txt
+- 文件大小: 3744 bytes
+- 触发原因: 阶段成果
+- 关键内容: 补齐 PyQCU RTD 双站七节站点结构表述、配置字段、自检与来源证据，全部门禁通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

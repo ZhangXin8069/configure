@@ -120,7 +120,7 @@ metadata:
 - `references/source-snapshots/README.md`：四个参考 URL 的提交、文件清单、排除项和校验方式。
 - `references/git-artifacts-and-workflow.md`：目录职责、参考子库交付、清理边界、提交消息、
   验收和本地特化模板。
-- `references/documentation-and-comments.md`：注释/文档语言分层、README 用户契约、Read the Docs/Sphinx 站点配置与构建门（per-language 配置、`-W`、示例断言、双语围栏、版本同步点）；涉及 README、文档站点或注释语言时读取。
+- `references/documentation-and-comments.md`：注释/文档语言分层、README 用户契约、Read the Docs/Sphinx 站点结构与配置及构建门（per-language 双站、七节页面与 `index.rst` toctree、`conf.py`/依赖、`-W`、示例断言、双语围栏、版本同步点）；涉及 README、文档站点或注释语言时读取。
 - `references/large-project-framework.md`：复杂库根文件白名单、跨目录单一权威实体、docs/logs/tag 报告生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数和审计豁免登记；复杂库任务或涉及发布文件、日志归档、测试分层时读取。
 - `scripts/form-audit.sh`：只读检查已跟踪路径的顶层目录、代码文件名、docs/logs/data、测试位置、
   `env.sh` URL 凭据、根 README、RTD 配置/忽略布局和 `refer/git-rep` 子库/README/docs 基线。
