@@ -128,3 +128,18 @@ docs、skills、代码注释、RTD、README、各类接口等被遗漏，没有�
 - `tools/configure-check.sh`：skills=35、errors=0、warnings=1（既有 plugins 索引 WARN）
 - 第一方 shell `bash -n` 全量 + Python `py_compile`：通过
 - `form-agents-sync.sh --check`：已是最新；Markdown 链接断开 0；`git diff --check` 无输出
+
+## 第三轮：~form~push~tag 复验（2026-12-29，dev83 后）
+
+- 起点：HEAD `dafb67b1`，工作区干净，`origin/main` 同步；库类型 `simple库`，主导语言 bash。
+- `form-audit --root .`：findings=0 errors=0 warnings=0；`form-snapshot-verify`、`form-data-tracking-check` exit 0；
+  `tools/configure-check.sh` skills=35 errors=0 warnings=1（既有 plugins WARN）；`form-agents-sync --check` 最新。
+- 12 维覆盖：目录与根文件（顶层白名单/9 根文件）通过；命名与标签边界（无标签形跟踪路径）通过；
+  代码注释（simple库中文注释，无真实 TODO/FIXME）通过；README（96/94 行双语、0 断链、开发材料末尾）通过；
+  docs/RTD（18 tracked docs 全索引；无 `.readthedocs.yaml`，RTD 不适用）通过；skills（35 目录、
+  SKILL.md+AGENTS.md 齐全、frontmatter 匹配、技能表 35 行、references/scripts 指针遗漏 0）通过；
+  接口（`--help` 冒烟正常、第一方 shell `bash -n` 全过、Python `py_compile` 全过）通过；logs
+  （索引/忽略/时间戳合规）通过；data（3 契约文件、cache 被忽略）通过；测试（58 测试文件；
+  form-scripts.test.sh、configure-check.test.sh、env.test.sh PASS）通过；打包/发布（无入口）不适用；
+  refer/Git（8 个 `160000` gitlink + README/docs，`git diff --check` 通过）通过。
+- 整改项：无。交付：本记录、final 日志与 `dev84` 标签。
