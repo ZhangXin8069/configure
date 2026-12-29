@@ -14,7 +14,16 @@
 - `julab_settings.md` — Jupyter Lab 配置指南（中文语言包、LSP、Cling C++ 内核、远程连接）
 - `openmc_settings.md` — OpenMC（蒙特卡洛中子输运）在 WSL2/Ubuntu 上的安装指南（清华/中科大镜像、源码编译、截面数据）
 - `form_remediation_20260928.md` — configure 仓库 form 合规整改记录、映射与验证证据
+- `form_configure_20261020.md` — configure 本轮 form 收尾记录（结构审计、语法与脚本回归、快照校验）
 - `form_configure_20261031.md` — form 审计、快照/镜像修复、验证证据与恢复方式
+- `form_configure_20261229.md` — form 审计、README/docs 索引整改、complex库 术语统一与用户/开发者角色澄清
+
+## 分析与报告
+
+- `analy_configure_20260818.tex` / `.pdf` — configure 仓库整体分析报告（主体结构、各部分关系、项目思路）
+- `analy_agent_configure_20260909.tex` / `.pdf` — configure agent 增强分析及 OMX 对比报告
+- `pure_configure_20260818.tex` / `.pdf` — configure 核心部分穷尽剖析报告（shell 配置仓库独特机制）
+- `report_co_op_cl_20261021.md` — co / op / cl 三系启动器对比分析报告
 
 ## 图片素材
 

@@ -1,0 +1,87 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-29 13:04:21 +0800
+批次: form-complex-term
+主任务: ~form 治理与 form-skill complex库 术语/用户开发者分层澄清
+触发原因: 任务完成
+摘要: 统一 form-skill 为 complex库/simple库 并明确用户与开发者定义；完善 configure README 用户契约、docs 索引与 form 记录；全部门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — ~form 只读审计与语义缺口定位
+- 目标: 对 configure 仓库执行 `~form` 全流程（只读审计 → 最小整改 → 功能复现 → 日志 → push~tag）。
+- 命令/操作: 分类 `repo=configure class=simple`；`git status --short --branch`；`form-audit.sh --root .`；`form-snapshot-verify.sh --quiet`；`tools/configure-check.sh`；技能目录/索引/frontmatter 检查；`docs/AGENTS.md` 对已跟踪 docs 清单；提取根 AGENTS form 托管块执行 `form-agents-sync.sh --check`。
+- 关键输出: 起始 HEAD `a8c2110a`，工作区干净且 `origin/main` 同步；form-audit findings=0 errors=0 warnings=0；snapshot exit 0；configure-check skills=35 errors=0 warnings=1（既有 plugins 无可加载 manifest）；35 个技能均含 SKILL.md/AGENTS.md 且 frontmatter name 匹配；form 托管块“已是最新”。
+- 语义缺口: 根 `README.md` 仅 2 行（缺用户契约/入口/边界）；`docs/AGENTS.md` 未索引 4 项分析/报告文档及 `form_configure_20261020.md`。
+- 退出码: 0
+- 证据与判断: 布局与命名确定性审计无冲突；需的最小整改是 README 用户契约与 docs 索引一致性。
+
+### S2 — 术语统一：complex库 与用户/开发者角色分层
+- 目标: 按用户补充要求，把 form-skill 中“大型库/大项目类/large-project”表述全部替换为 `complex库`，并消除用户/开发者等歧义表述。
+- 命令/操作: `git mv skills/form/references/large-project-framework.md skills/form/references/complex-project-framework.md`；标题改为“complex库整体框架约定”；对 form skill 文件、`skills/AGENTS.md` 与根 `AGENTS.md` 统一替换 `复杂库→complex库`、`简单库→simple库`（排除 source-snapshots）；`documentation-and-comments.md` 增加“用户（user，发布包/公开入口使用者）”与“开发者（developer，源码/技能/文档维护者）”定义及调用方区分；同步 `SKILL.md` 原则 12 与根 AGENTS form 区块；全仓 grep 确认 `大型库|大项目|large-project|复杂库|简单库` 仅在 snapshots/vendored 之外为 0。
+- 关键输出: 原文件名与旧术语引用清零；`SKILL.md` 保持 498 行；定义写入 documentation-and-comments.md 顶部与语言分层表面向列。
+- 退出码: 0
+- 证据与判断: 用户/开发者的面向对象在文档中显式定义：用户读 README/文档站点用户页，开发者读代码注释、docs/logs/skills。
+
+### S3 — form 整改实施
+- 目标: 修复审计缺口并保持最小改动。
+- 命令/操作: 重写根 `README.md` 为英文用户契约（定位、包含内容、快速开始、数据边界、验证、文档、许可证、开发者内容后置）；新增 `README.zh-CN.md` 中文对应文件与语言切换链接；`docs/AGENTS.md` 补全“分析与报告”索引（4 项分析/报告）与 `form_configure_20261020.md`；新增 `docs/form_configure_20261229.md` 技术任务记录并在 docs 索引登记。
+- 关键输出: README 双语成对、首屏用户契约、开发材料后置；docs 索引覆盖全部已跟踪文档（.gitignore 除外）；
+- 退出码: 0
+- 证据与判断: 符合新 form 文档分层规则与 configure 本地目录契约。
+
+### S4 — 验证与门禁
+- 目标: 确认整改与术语替换无回归、无越界。
+- 命令/操作: `bash -n env.sh env.test.sh skills/form/scripts/form-audit.sh skills/form/scripts/form-scripts.test.sh`；`bash skills/form/scripts/form-scripts.test.sh`；`form-audit --root . --strict --quiet`；`form-snapshot-verify --quiet`；`form-data-tracking-check --root . --quiet`；`tools/configure-check.sh`；`form-agents-sync.sh --check`；Markdown 链接检查；`git diff --check`。
+- 关键输出: form-scripts 测试 PASS；audit/snapshot/data exit 0；configure-check skills=35 errors=0 warnings=1（既有 plugins WARN）；sync 检查“已是最新”；broken_links=0；diff --check 无输出；无旧术语残留。
+- 退出码: 0
+- 证据与判断: 所有门禁通过；仅既有的 plugins warning 与既有标签链历史问题保持不变。
+
+## 验证与证据
+- 测试/检查: form-scripts.test.sh、form-audit、form-snapshot-verify、form-data-tracking-check、configure-check、form-agents-sync --check、bash -n、Markdown 链接检查、git diff --check
+- 结果: 全部通过（configure-check 仅既有 plugins 索引 WARN）
+- 未验证项: 未在 PyQCU 重跑 Sphinx/RTD 构建（本轮为规范术语澄清）；既有 `bug2` 祖先断裂与 `dev76` follow 偏差未改写
+
+## 变更与产物
+- 文件: `README.md`、`README.zh-CN.md`（新增）、`docs/AGENTS.md`、`docs/form_configure_20261229.md`（新增）、`skills/form/references/complex-project-framework.md`（由 large-project-framework.md 重命名）、`skills/form/references/documentation-and-comments.md`、`skills/form/references/naming-and-layout.md`、`skills/form/references/git-artifacts-and-workflow.md`、`skills/form/references/observed-conventions.md`、`skills/form/SKILL.md`、`skills/form/AGENTS.md`、`skills/AGENTS.md`、`AGENTS.md`、日志与 `logs/AGENTS.md`
+- 产物: 本日志、form 治理记录、dev82 标签
+- 未改动范围: source-snapshots、PyQCU 目录、系统配置、既有已推送标签
+
+## 风险、限制与下一步
+- 风险: 术语替换后旧外部引用如仍写 large-project-framework.md 需按新名更新；既有 plugins warning 仍存在。
+- 阻塞: 无
+- 下一步: 提交、推送 main 并创建/推送 dev82 标签，随后归档 dev82 阶段日志。
+
+## 用户输入指令
+~form~push~tag
+在form-skill中的大型库实际就是指'complex库',为了避免歧义,将此处的'大型库'表述全部替换为'complex库',也不要出现任何其他的歧义表述[例如在pyqcu中提到的'用户'和'开发者'的明确区分]
+在form-skill中的大型库实际就是指'complex库',为了避免歧义,将此处的'大型库'表述全部替换为'complex库',也不要出现任何其他的歧义表述[例如在pyqcu中提到的'用户'和'开发者'的明确区分],完成此任务后~form~push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ ~form 治理与 form-skill 术语澄清完成（finished）
+
+## 改动内容
+1. form-skill 术语统一：
+   - `skills/form/references/large-project-framework.md` 重命名为 `complex-project-framework.md`，标题改为“complex库整体框架约定”；同步 SKILL.md、form/AGENTS.md、skills/AGENTS.md 引用。
+   - `skills/form`、`skills/AGENTS.md`、根 `AGENTS.md` 中“复杂库/简单库”统一为 `complex库/simple库`；全仓确认无 `大型库/大项目/large-project` 等旧表述残留（source-snapshots 除外）。
+   - `documentation-and-comments.md` 明确定义：用户（user，发布包/公开入口使用者，只读 README 与文档站点用户页）；开发者（developer，源码/技能/文档维护者，读代码注释、docs/、logs/、skills/）；并说明“用户明确规则/用户要求”指任务调用方。SKILL 原则 12 与根 AGENTS form 区块同步。
+2. configure ~form 审计与整改：
+   - 重写根 `README.md` 为用户契约首屏（定位、包含内容、快速开始、数据边界、验证、文档、许可证、开发者内容后置），新增 `README.zh-CN.md` 双语对应。
+   - `docs/AGENTS.md` 补全 4 项分析/报告索引与 `form_configure_20261020.md`；新增 `docs/form_configure_20261229.md` 记录本轮治理。
+
+## 推理依据
+- 起始审计：`form-audit` 0 冲突、snapshot 0、form 托管块同步、35 技能目录/索引/frontmatter 完整；语义缺口仅 README 与 docs 索引。
+- 用户补充要求：`complex库` 替代歧义“大型库”表述，明确用户/开发者角色；同时按 ~form 交付规范补任务文档并同步索引。
+
+## 验证结果
+- `bash -n env.sh env.test.sh skills/form/scripts/form-audit.sh skills/form/scripts/form-scripts.test.sh`：通过
+- `bash skills/form/scripts/form-scripts.test.sh`：PASS
+- `form-audit --root . --strict --quiet`、`form-snapshot-verify --quiet`、`form-data-tracking-check --root . --quiet`：exit 0
+- `tools/configure-check.sh`：skills=35，errors=0，warnings=1（既有 plugins 索引 WARN）
+- `form-agents-sync.sh --check`：已是最新；Markdown 链接断开 0；`git diff --check` 无输出
+- 未验证项：未在 PyQCU 重跑 RTD/Sphinx 构建；既有 `bug2`/`dev76` 标签链历史问题未改写
+
+## 后续步骤
+提交并推送 main，创建并推送 `dev82` 标签，回读远程对象一致后归档 dev82 阶段日志。
+--- report end ---

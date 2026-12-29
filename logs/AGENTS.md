@@ -1861,3 +1861,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## form-complex-term - final - 2026-12-29 13:04:21 +0800
+- 主任务: ~form 治理与 form-skill complex库 术语/用户开发者分层澄清
+- 日志文件: logs/v2026122913.txt
+- 文件大小: 8993 bytes
+- 触发原因: 任务完成
+- 关键内容: 统一 form-skill 为 complex库/simple库 并明确用户与开发者定义；完善 configure README 用户契约、docs 索引与 form 记录；全部门禁通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+
