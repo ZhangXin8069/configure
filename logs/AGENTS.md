@@ -1870,3 +1870,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## dev82 - stage - 2026-12-29 13:07:22 +0800
+- 主任务: dev82 打标与推送（form 术语澄清与 ~form 治理）
+- 日志文件: logs/v202612291307.txt
+- 文件大小: 3408 bytes
+- 触发原因: 阶段成果
+- 关键内容: dev82 tag + push；目标 d2ccf474；远程分支/标签对象一致
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+

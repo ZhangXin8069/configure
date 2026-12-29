@@ -1,0 +1,41 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-29 13:07:22 +0800
+批次: dev82
+主任务: dev82 打标与推送（form 术语澄清与 ~form 治理）
+触发原因: 阶段成果
+摘要: dev82 tag + push；目标 d2ccf474；远程分支/标签对象一致
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — ~form 交付后打标与推送
+- 目标: 为 form-skill 术语澄清（complex库/用户与开发者分层）与 configure ~form 治理整改创建开发快照标签并同步远程。
+- 命令/操作: `git fetch --prune origin`；`git merge-base --is-ancestor origin/main HEAD`；`git push origin main`；`git tag -a dev82 -m "follow dev81, ...; [claude code]."`；`git push origin dev82`；`git ls-remote origin refs/heads/main refs/tags/dev82 'refs/tags/dev82^{}'`。
+- 关键输出: 基线 dev81；本批两个提交 `60631f12 docs(form): 统一 complex库 术语并明确用户与开发者分层`（9 文件，+61/-53）、`d2ccf474 docs: 完善 configure README 用户契约与 docs 索引`（6 文件，+373/-1）；标签对象 `b07d1cbaf286f59eabc20ad076de148ce3ba9d13`，peeled commit `d2ccf474208f171e08b86ccac894f9b66e1db12c`；远程 `refs/heads/main`、`refs/tags/dev82` 与 peeled 对象一致；final 日志 `logs/v2026122913.txt` 已归档。
+- 退出码: 0
+- 证据与判断: `origin/main` 为 HEAD 祖先可 fast-forward；分支与标签同步完成；既有 `tag-chain.sh --check` 报告 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签。
+
+## 验证与证据
+- 测试/检查: `git fetch`、`merge-base --is-ancestor`、`git ls-remote`、form-scripts.test.sh、form-audit、form-snapshot-verify、form-data-tracking-check、configure-check、form-agents-sync --check、bash -n、Markdown 链接检查、git diff --check
+- 结果: 任务提交与 dev82 标签已推送，远程对象一致；全仓门禁通过（既有 plugins 索引 WARN 未改动）
+- 未验证项: 无新增未验证项；既有 `bug2`/`dev76` 标签链历史问题未改写
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本阶段日志
+- 产物: 注释标签 `dev82`（指向 `d2ccf474`）
+- 未改动范围: 技能内容、README/docs 与既有已推送标签
+
+## 用户输入指令
+~form~push~tag
+在form-skill中的大型库实际就是指'complex库',为了避免歧义,将此处的'大型库'表述全部替换为'complex库',也不要出现任何其他的歧义表述[例如在pyqcu中提到的'用户'和'开发者'的明确区分],完成此任务后~form~push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev82 已创建并推送（finished）
+
+- 类型/编号: dev82（dev 开发快照，tagger 时间基线 dev81）
+- 标签消息: follow dev81, 1. 统一 form-skill 术语为 complex库/simple库，重命名 complex-project-framework.md 并明确用户（user）与开发者（developer）定义与阅读范围; 2. 完善 configure README 用户契约（README.md + README.zh-CN.md）、docs 索引与 form 治理记录; 3. 完成 ~form 全量审计、门禁与日志归档; [claude code].
+- 目标提交: d2ccf474（main 已同步 origin/main）
+- 验证: 远程 `refs/tags/dev82` 对象 `b07d1cbaf286f59eabc20ad076de148ce3ba9d13` 与 peeled commit `d2ccf474` 均与本地一致
+- 备注: `tag-chain.sh --check --remote origin` 仍报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签
+--- report end ---
