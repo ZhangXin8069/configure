@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: stage
+生成时间: 2026-12-29 13:30:22 +0800
+批次: dev84
+主任务: dev84 打标与推送（configure ~form 第三轮复验）
+触发原因: 阶段成果
+摘要: dev84 tag + push；目标 9d6da26a；远程分支/标签对象一致
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — 第三轮 ~form 复验后打标与推送
+- 目标: 为 configure 第三轮 12 维 ~form 复验记录与 final 日志创建开发快照标签并同步远程。
+- 命令/操作: `git fetch --prune origin`；`git merge-base --is-ancestor origin/main HEAD`；`git push origin main`；`git tag -a dev84 -m "follow dev83, ...; [claude code]."`；`git push origin dev84`；`git ls-remote origin refs/heads/main refs/tags/dev84 'refs/tags/dev84^{}'`。
+- 关键输出: 基线 dev83；任务提交 `9d6da26a`（3 文件，+96）；标签对象 `807a7b25f198d78522e9781a9f00883282d65e71`，peeled commit `9d6da26ac7cef5052185e0380a608de20a0e5d56`；远程 `refs/heads/main`、`refs/tags/dev84` 与 peeled 对象一致；final 日志 `logs/v2026122913-3.txt` 已归档。
+- 退出码: 0
+- 证据与判断: `origin/main` 为 HEAD 祖先可 fast-forward；分支与标签同步完成；既有 `tag-chain.sh --check` 报告 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签。
+
+## 验证与证据
+- 测试/检查: `git fetch`、`merge-base --is-ancestor`、`git ls-remote`、form-audit、form-snapshot-verify、form-data-tracking-check、configure-check、form-agents-sync --check、docs 索引/技能指针/链接、全量第一方 shell bash -n 与 Python py_compile、form-scripts.test.sh、configure-check.test.sh、env.test.sh、git diff --check
+- 结果: 任务提交与 dev84 标签已推送，远程对象一致；12/12 维覆盖通过（既有 plugins 索引 WARN 未改动）
+- 未验证项: 无新增；既有 `bug2`/`dev76` 标签链历史问题未改写
+
+## 变更与产物
+- 文件: `logs/AGENTS.md`、本阶段日志
+- 产物: 注释标签 `dev84`（指向 `9d6da26a`）
+- 未改动范围: 技能、脚本、docs 记录与既有已推送标签
+
+## 用户输入指令
+~form~push~tag
+
+## Agent 全文报告
+--- report begin ---
+✓ dev84 已创建并推送（finished）
+
+- 类型/编号: dev84（dev 开发快照，tagger 时间基线 dev83）
+- 标签消息: follow dev83, 1. 完成 configure 第三轮 ~form 12 维全覆盖复验（docs 索引/技能指针/README 链接/接口冒烟/全量语法与定向测试全部通过，无整改项）; 2. 追加复验记录并归档 final 日志; [claude code].
+- 目标提交: 9d6da26a（main 已同步 origin/main）
+- 验证: 远程 `refs/tags/dev84` 对象 `807a7b25f198d78522e9781a9f00883282d65e71` 与 peeled commit `9d6da26a` 均与本地一致
+- 备注: `tag-chain.sh --check --remote origin` 仍报告既有 `bug2` 祖先断裂与 `dev76` follow 偏差，未改写已推送标签
+--- report end ---
