@@ -76,4 +76,55 @@ README/docs/form reference Markdown 链接断开数 0；`SKILL.md` 498 行；无
 
 ## 交付状态
 
-本批整改与术语统一随 `main` 提交推送，并由 `dev82` 标签保存开发快照。
+首轮整改与术语统一随 `main` 提交推送，并由 `dev82` 标签保存开发快照；第二轮作用域全覆盖
+（见下节）随 `main` 提交推送并由 `dev83` 标签保存开发快照。
+
+## 第二轮：form 作用域 12 维全覆盖（2026-12-29）
+
+### 背景
+
+用户指出 form-skill 的作用域应分别明确覆盖 simple库 与 complex库 的方方面面，但实际使用时
+docs、skills、代码注释、RTD、README、各类接口等被遗漏，没有真正 form。
+
+### 改动
+
+- 新增 `skills/form/references/scope-coverage.md`：simple库/complex库 定义、12 维覆盖矩阵
+  （目录与根文件、命名与标签边界、代码注释与 docstring、README、docs 与 RTD/文档站点、skills、
+  各类接口、logs 与报告生命周期、data 与缓存/凭据、测试、打包/发布、refer 与 Git 交付）、
+  Step 2 强制覆盖表模板、各维度检查配方、常见漏检反模式与脚本职责边界。
+- `skills/form/SKILL.md`：新增原则 13「作用域全维度覆盖」；参考文件首项改为
+  `scope-coverage.md` 并重写读取顺序；Step 2 先建立 12 维覆盖表、新增第 11 项审计 skills/
+  代码注释/各类接口；验收矩阵新增「作用域覆盖」行；错误处理新增“只跑 form-audit 就完成”与
+  “simple库省略维度”两行；注意事项补充语义维度要求。SKILL.md 保持 492 行（<500）。
+- `skills/form/scripts/form-audit.sh` 新增确定性信号：`README_EMPTY`、`DOC_INDEX_MISSING`、
+  `SKILLS_INDEX_MISSING`、`SKILL_FILES_MISSING`、`SKILL_NAME_MISMATCH`、`RTD_SOURCE_MISSING`，
+  并新增对应合成仓库回归（`form-scripts.test.sh`）。
+- 同步 `skills/form/AGENTS.md`、`skills/AGENTS.md`（参考列表/互鉴表/技能表）与根 `AGENTS.md`
+  form 区块（作用域覆盖约定）。
+
+### configure 全覆盖证据（simple库，12/12）
+
+| 维度 | 证据 | 结论 |
+|---|---|---|
+| 1 目录与根文件 | 顶层目录 `bin/data/docs/env/hooks/lib/logs/plugins/refer/skills/tools` 等；根文件 9 个；`form-audit` 0 | 通过 |
+| 2 命名与标签边界 | `form-audit` 0；非快照跟踪路径无标签名；`git grep` 命中均为历史版本引用/URL/快照证据 | 通过 |
+| 3 代码注释/docstring | 第一方 `bin/`、`tools/`、`hooks/` 注释中文为主（simple库本地规则），无 TODO/FIXME 残留（仅 mktemp `XXXXXX` 误报与技能术语） | 通过 |
+| 4 README | `README.md` 96 行 + `README.zh-CN.md` 94 行，双语切换、用户契约首屏、`For developers` 末尾、链接 0 断开 | 通过 |
+| 5 docs 与 RTD | 18 个跟踪 docs 文件全部在 `docs/AGENTS.md` 索引；无 `.readthedocs.yaml`（RTD 不适用） | 通过 |
+| 6 skills | 35 个技能目录均有 SKILL.md+AGENTS.md；frontmatter name 全部匹配；技能表 35 行；references/scripts 指针未覆盖 0；configure-check skills=35 errors=0 | 通过 |
+| 7 各类接口 | `bin/agent.sh`/`tools/configure-check.sh`/`form-audit.sh` `--help` 冒烟正常；第一方 shell `bash -n` 全过；Python `py_compile` 全过 | 通过 |
+| 8 logs | `logs/AGENTS.md` 索引存在、`logs/.gitignore` 放开 `!*.txt`、时间戳命名合规 | 通过 |
+| 9 data | `git ls-files -- data` 仅 3 契约文件；`form-data-tracking-check` exit 0；`data/cache/probe` 被忽略 | 通过 |
+| 10 测试 | 58 个测试文件；`form-scripts.test.sh` PASS；改动有定向回归 | 通过 |
+| 11 打包/发布 | `pyproject.toml`/`setup.py`/`MANIFEST.in` 均不存在 → 不适用（无发布入口） | 不适用 |
+| 12 refer 与 Git | 8 个 `160000` gitlink + `refer/git-rep/README.md` + `docs/`；`git diff --check` 通过；tag chain 既有 `bug2`/`dev76` 问题未改写 | 通过（既有标签历史问题另列） |
+
+### 验证
+
+- `bash -n skills/form/scripts/form-audit.sh skills/form/scripts/form-scripts.test.sh`：通过
+- `bash skills/form/scripts/form-scripts.test.sh`：PASS
+- `form-audit --root . --strict --quiet`：exit 0
+- `form-snapshot-verify --quiet`、`form-data-tracking-check --root . --quiet`：exit 0
+- `tools/configure-check.sh`：skills=35、errors=0、warnings=1（既有 plugins 索引 WARN）
+- 第一方 shell `bash -n` 全量 + Python `py_compile`：通过
+- `form-agents-sync.sh --check`：已是最新；Markdown 链接断开 0；`git diff --check` 无输出

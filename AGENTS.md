@@ -109,6 +109,9 @@
   面向开发者，complex库统一规范英文；`docs/`、`logs/`、`skills/` 正文中文；README 第一屏为
   用户契约、开发材料后置，面向用户资料中英文并行；Read the Docs 等多语言站点采用
   per-language 配置并纳入 `-W` 与示例断言构建门；历史日志原件按只读存档保留原文。
+- 作用域覆盖：simple库与complex库均须按 form 的 12 维作用域矩阵审计（目录/命名/注释/README/
+  docs与RTD/skills/接口/logs/data/测试/打包/refer与Git）；每次审计产出 Step 2 覆盖表并逐项留证，
+  不得以 `form-audit` 通过或 simple库为由省略语义维度。
 - 数据与缓存：`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`；任意层级 `.cache/` 与
   `__pycache__/` 必须忽略，不能因后缀白名单重新进入 Git；`data/cache/**` 零例外。
 - 固定快照：`skills/form/references/source-snapshots/**` 保留上游名称、权限、blob 和软链接；

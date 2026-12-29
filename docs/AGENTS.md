@@ -16,7 +16,7 @@
 - `form_remediation_20260928.md` — configure 仓库 form 合规整改记录、映射与验证证据
 - `form_configure_20261020.md` — configure 本轮 form 收尾记录（结构审计、语法与脚本回归、快照校验）
 - `form_configure_20261031.md` — form 审计、快照/镜像修复、验证证据与恢复方式
-- `form_configure_20261229.md` — form 审计、README/docs 索引整改、complex库 术语统一与用户/开发者角色澄清
+- `form_configure_20261229.md` — form 审计、README/docs 索引整改、complex库 术语统一、用户/开发者澄清与 simple库/complex库 12 维作用域覆盖
 
 ## 分析与报告
 

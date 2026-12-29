@@ -1,0 +1,79 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-29 13:24:47 +0800
+批次: form-scope
+主任务: form-skill 作用域 simple库/complex库 12 维全覆盖与 configure 覆盖审计
+触发原因: 任务完成
+摘要: 新增 12 维作用域覆盖矩阵与 Step 2 强制覆盖表；form-audit 新增 docs/skills/README/RTD 信号；configure 12/12 维覆盖证据齐全，全部门禁通过
+Git 根目录: /home/zhangxin/configure
+
+## 关键日志
+### S1 — form 作用域 12 维覆盖矩阵落地
+- 目标: 回应用户指出“form-skill 作用域应分别明确覆盖 simple库 与 complex库 的方方面面，但 docs/skills/代码注释/RTD/README/各类接口被错过”，把作用域显式化并强制进入每次 ~form。
+- 命令/操作: 新增 `skills/form/references/scope-coverage.md`（simple库/complex库定义、12 维覆盖矩阵、Step 2 强制覆盖表模板、各维度检查配方、漏检反模式、脚本职责边界）；更新 `skills/form/SKILL.md`（原则 13、参考文件读取顺序、Step 2 第 0 项强制覆盖表与第 11 项 skills/注释/接口审计、验收「作用域覆盖」行、2 条错误处理、注意事项）；同步 `skills/form/AGENTS.md`、`skills/AGENTS.md`（参考列表/互鉴表/技能表）与根 `AGENTS.md` form 区块。
+- 关键输出: 12 维 = 目录与根文件 / 命名与标签边界 / 代码注释与 docstring / README / docs 与 RTD / skills / 各类接口 / logs 与报告生命周期 / data 与缓存凭据 / 测试 / 打包发布 / refer 与 Git 交付；每次 Step 2 必须产出 12 行覆盖表，禁止 `form-audit` exit 0 或 simple库省略语义维度；SKILL.md 492 行（<500）。
+- 退出码: 0
+- 证据与判断: 作用域矩阵区分 simple库与complex库适用项，complex库专属项按实际登记不适用理由。
+
+### S2 — form-audit 信号增强与回归
+- 目标: 把可确定性判断的维度变成基线信号，避免实际使用时只靠人自觉。
+- 命令/操作: 修改 `skills/form/scripts/form-audit.sh` 与 `skills/form/scripts/form-scripts.test.sh`；新增 README_EMPTY、DOC_INDEX_MISSING（docs 文件未被 docs/AGENTS.md 索引或索引缺失）、SKILLS_INDEX_MISSING、SKILL_FILES_MISSING、SKILL_NAME_MISMATCH、RTD_SOURCE_MISSING；RTD 必需文件 conf.py/index.rst/requirements.txt 缺失信号；更新合成仓库夹具与 SignalLib/RTD 回归。
+- 关键输出: form script tests: PASS；当前 configure 仓库 form-audit findings=0 errors=0 warnings=0。
+- 退出码: 0
+- 证据与判断: 新增信号覆盖 docs 索引/skills 结构/README 空文件/RTD 源完整性；注释语义、README 内容质量、接口契约、RTD 构建门等仍由 Step 2 覆盖表人工留证。
+
+### S3 — configure simple库 12 维真实覆盖审计
+- 目标: 按新矩阵实际执行一次 ~form 全覆盖，确认没有遗漏维度。
+- 命令/操作: 逐维采集证据：顶层目录/根文件、form-audit、标签形路径、第一方注释与 TODO/FIXME、README 行数与标题、docs 索引统计、skills 目录/frontmatter/表行/指针、`--help` 冒烟与全量 `bash -n`/`py_compile`、logs/data、测试清单、打包入口、refer gitlinks/`git diff --check`。
+- 关键输出: 12/12 维有证据：docs 18 文件 0 未索引；skills 35 目录全部含 SKILL.md+AGENTS.md 且 frontmatter 匹配、技能表 35 行、非快照 references/scripts 指针未覆盖 0；README 96/94 行且链接 0 断开；`--help` 冒烟正常；第一方 shell `bash -n` 全过、Python `py_compile` 全过；data 仅 3 契约文件；58 个测试文件；打包 3 入口均不存在 → 不适用（无发布入口）；refer 8 个 160000 gitlink + 3 个说明文档。
+- 退出码: 0（审计命令全部成功）
+- 证据与判断: configure 无新增结构/文档/技能/接口缺口；既有 plugins warning 与标签链 `bug2`/`dev76` 历史问题保持不动。
+
+### S4 — 记录与门禁
+- 目标: 归档本轮记录并验证全部门禁。
+- 命令/操作: 在 `docs/form_configure_20261229.md` 追加「第二轮：form 作用域 12 维全覆盖」并更新 `docs/AGENTS.md` 描述；运行 `bash -n`、form-scripts.test.sh、form-audit --strict --quiet、form-snapshot-verify --quiet、form-data-tracking-check --quiet、configure-check、form-agents-sync --check、Markdown 链接检查、git diff --check。
+- 关键输出: 全部门禁通过（configure-check skills=35 errors=0 warnings=1 既有 plugins WARN；sync 已是最新；broken_links=0；diff --check 无输出）；修复 docs 记录尾部多余空行。
+- 退出码: 0
+- 证据与判断: 改动仅涉及 form 技能、技能索引、根 AGENTS form 区块与 docs 记录；无越界与敏感信息。
+
+## 验证与证据
+- 测试/检查: form-scripts.test.sh、form-audit、form-snapshot-verify、form-data-tracking-check、configure-check、form-agents-sync --check、全量第一方 shell bash -n、Python py_compile、Markdown 链接检查、git diff --check
+- 结果: 全部通过（configure-check 仅既有 plugins 索引 WARN）
+- 未验证项: 既有 `bug2`/`dev76` 标签链历史问题未改写；本轮未在 complex库外部仓库重跑（PyQCU 仅作规范来源）
+
+## 变更与产物
+- 文件: `skills/form/references/scope-coverage.md`（新增）、`skills/form/SKILL.md`、`skills/form/AGENTS.md`、`skills/form/scripts/form-audit.sh`、`skills/form/scripts/form-scripts.test.sh`、`skills/AGENTS.md`、`AGENTS.md`、`docs/AGENTS.md`、`docs/form_configure_20261229.md`、`logs/AGENTS.md`、本日志
+- 产物: 本日志、12 维覆盖矩阵与增强后的审计脚本/回归
+- 未改动范围: source-snapshots、外部参考子库工作树、系统配置、既有已推送标签
+
+## 风险、限制与下一步
+- 风险: 新建仓库若 docs/ 有文件但无 docs/AGENTS.md、或 skills/ 有子目录但缺索引/文件/frontmatter 名称会命中新 WARNING；需按规则补全或精确豁免。
+- 阻塞: 无
+- 下一步: 提交、推送 main 并创建/推送 dev83 标签，随后归档 dev83 阶段日志。
+
+## 用户输入指令
+form-skill的作用域应分别明确涵盖'simple库'和'complex库'的方方面面,但实际使用时[docs,skills,代码注释,RTD,README,各类接口]等等都被错过,没有真正被form!
+继续
+
+## Agent 全文报告
+--- report begin ---
+✓ form-skill 作用域改为 simple库/complex库 12 维全覆盖并完成 configure 真实覆盖审计（finished）
+
+## 改动内容
+- 新增 `skills/form/references/scope-coverage.md`：定义 simple库/complex库，列出 12 维覆盖矩阵（目录与根文件、命名与标签边界、代码注释与 docstring、README、docs 与 RTD/文档站点、skills、各类接口、logs 与报告生命周期、data 与缓存/凭据、测试、打包/发布、refer 与 Git 交付）、Step 2 强制覆盖表模板、各维度检查配方与常见漏检反模式。
+- `skills/form/SKILL.md`：新增原则 13「作用域全维度覆盖」；参考文件首项改为 scope-coverage 并明确读取顺序；Step 2 增加第 0 项强制 12 维覆盖表与第 11 项 skills/代码注释/接口审计；验收新增「作用域覆盖」行；错误处理新增两条；注意事项补充；保持 492 行（<500）。
+- `skills/form/scripts/form-audit.sh` + `form-scripts.test.sh`：新增 README_EMPTY、DOC_INDEX_MISSING、SKILLS_INDEX_MISSING、SKILL_FILES_MISSING、SKILL_NAME_MISMATCH、RTD_SOURCE_MISSING 信号及合成仓库回归。
+- 同步 `skills/form/AGENTS.md`、`skills/AGENTS.md`、根 `AGENTS.md` form 区块与 `docs/form_configure_20261229.md`/`docs/AGENTS.md` 记录。
+
+## configure 12 维覆盖结果（12/12）
+1 目录与根文件通过；2 命名与标签边界通过（无标签形路径）；3 代码注释通过（simple库中文注释，无 TODO/FIXME 残留）；4 README 通过（96/94 行双语、用户契约首屏、开发材料末尾、0 断链）；5 docs 与 RTD 通过（18 文件全索引，无 RTD 站点，RTD 不适用）；6 skills 通过（35 目录 SKILL+AGENTS 齐全、frontmatter 匹配、技能表 35 行、references/scripts 指针 0 遗漏）；7 接口通过（`--help` 冒烟正常、第一方 shell `bash -n` 与 Python `py_compile` 全过）；8 logs 通过；9 data 通过（3 契约文件、cache 被忽略）；10 测试通过（58 测试文件、form-scripts.test PASS）；11 打包不适用（无 pyproject/setup/MANIFEST）；12 refer/Git 通过（8 个 160000 gitlink + README/docs，diff --check 通过；既有标签链历史问题另列）。
+
+## 验证结果
+- form-scripts.test.sh：PASS；form-audit --strict --quiet：exit 0；form-snapshot-verify、form-data-tracking-check：exit 0
+- configure-check：skills=35、errors=0、warnings=1（既有 plugins 索引 WARN）
+- form-agents-sync --check：已是最新；Markdown 链接断开 0；`git diff --check` 无输出
+- 未验证项：既有 `bug2`/`dev76` 标签链历史问题未改写
+
+## 后续步骤
+提交并推送 main，创建并推送 dev83 标签，回读远程一致后归档 dev83 阶段日志。
+--- report end ---

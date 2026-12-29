@@ -1879,3 +1879,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
 
+## form-scope - final - 2026-12-29 13:24:47 +0800
+- 主任务: form-skill 作用域 simple库/complex库 12 维全覆盖与 configure 覆盖审计
+- 日志文件: logs/v2026122913-2.txt
+- 文件大小: 9047 bytes
+- 触发原因: 任务完成
+- 关键内容: 新增 12 维作用域覆盖矩阵与 Step 2 强制覆盖表；form-audit 新增 docs/skills/README/RTD 信号；configure 12/12 维覆盖证据齐全，全部门禁通过
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+

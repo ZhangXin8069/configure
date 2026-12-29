@@ -85,6 +85,12 @@ LOWER_REPO_NAME=$(printf '%s' "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
 RTD_DOC_DIRS=$'\n'
 RTD_ROOT_CONFIG=0
 HAS_ROOT_README=0
+DOCS_INDEX_EXISTS=0
+DOC_INDEX_REPORTED=0
+SKILL_DIRS=$'\n'
+SKILL_HAS_MAIN=$'\n'
+SKILL_HAS_AGENTS=$'\n'
+SKILL_INDEX_EXISTS=0
 
 declare -a ALLOWED_TOP=(data docs logs refer skills)
 if [[ "$REPO_CLASS" == complex ]]; then
@@ -218,6 +224,12 @@ while IFS= read -r -d '' path; do
     README.md)
       HAS_ROOT_README=1
       ;;
+    docs/AGENTS.md)
+      DOCS_INDEX_EXISTS=1
+      ;;
+    skills/AGENTS.md)
+      SKILL_INDEX_EXISTS=1
+      ;;
     docs/*/.readthedocs.yaml)
       rel=${path#docs/}
       lang=${rel%%/*}
@@ -225,6 +237,31 @@ while IFS= read -r -d '' path; do
         case "$RTD_DOC_DIRS" in
           *$'\n'"docs/$lang"$'\n'*) ;;
           *) RTD_DOC_DIRS="${RTD_DOC_DIRS}docs/$lang"$'\n' ;;
+        esac
+      fi
+      ;;
+    skills/*/*)
+      rest=${path#skills/}
+      skill_name=${rest%%/*}
+      skill_sub=${rest#*/}
+      if [[ -n "$skill_name" ]]; then
+        case "$SKILL_DIRS" in
+          *$'\n'"$skill_name"$'\n'*) ;;
+          *) SKILL_DIRS="${SKILL_DIRS}${skill_name}"$'\n' ;;
+        esac
+        case "$skill_sub" in
+          SKILL.md)
+            case "$SKILL_HAS_MAIN" in
+              *$'\n'"$skill_name"$'\n'*) ;;
+              *) SKILL_HAS_MAIN="${SKILL_HAS_MAIN}${skill_name}"$'\n' ;;
+            esac
+            ;;
+          AGENTS.md)
+            case "$SKILL_HAS_AGENTS" in
+              *$'\n'"$skill_name"$'\n'*) ;;
+              *) SKILL_HAS_AGENTS="${SKILL_HAS_AGENTS}${skill_name}"$'\n' ;;
+            esac
+            ;;
         esac
       fi
       ;;
@@ -365,6 +402,72 @@ done < <(git -C "$ROOT" ls-files -z)
 if ((HAS_ROOT_README == 0)); then
   report WARNING README_MISSING README.md \
     "repository root requires README.md documenting the user contract"
+elif [[ -f "$ROOT/README.md" && ! -s "$ROOT/README.md" ]]; then
+  report WARNING README_EMPTY README.md \
+    "README.md is empty; add the user contract"
+fi
+
+while IFS= read -r -d '' path; do
+  case "$path" in
+    docs/.gitignore|docs/AGENTS.md) continue ;;
+  esac
+  if is_rtd_source_path "$path"; then
+    continue
+  fi
+  if ((DOCS_INDEX_EXISTS == 0)); then
+    if ((DOC_INDEX_REPORTED == 0)); then
+      report WARNING DOC_INDEX_MISSING docs/AGENTS.md \
+        "docs/ files are tracked but docs/AGENTS.md index is missing"
+      DOC_INDEX_REPORTED=1
+    fi
+    continue
+  fi
+  doc_base=${path##*/}
+  doc_stem=${doc_base%.*}
+  if ! grep -Fq -- "$doc_base" "$ROOT/docs/AGENTS.md" 2>/dev/null &&
+     ! grep -Fq -- "$doc_stem" "$ROOT/docs/AGENTS.md" 2>/dev/null; then
+    report WARNING DOC_INDEX_MISSING "$path" \
+      "tracked docs file is not indexed in docs/AGENTS.md"
+  fi
+done < <(git -C "$ROOT" ls-files -z -- docs)
+
+if [[ "$SKILL_DIRS" != $'\n' ]]; then
+  if ((SKILL_INDEX_EXISTS == 0)); then
+    report WARNING SKILLS_INDEX_MISSING skills/AGENTS.md \
+      "skills/ directory requires skills/AGENTS.md index"
+  fi
+  while IFS= read -r skill_name; do
+    [[ -n "$skill_name" ]] || continue
+    skill_missing=0
+    case "$SKILL_HAS_MAIN" in
+      *$'\n'"$skill_name"$'\n'*) ;;
+      *) skill_missing=1 ;;
+    esac
+    case "$SKILL_HAS_AGENTS" in
+      *$'\n'"$skill_name"$'\n'*) ;;
+      *) skill_missing=1 ;;
+    esac
+    if ((skill_missing == 1)); then
+      report WARNING SKILL_FILES_MISSING "skills/$skill_name" \
+        "each skill directory requires SKILL.md and AGENTS.md"
+    fi
+    if [[ -f "$ROOT/skills/$skill_name/SKILL.md" ]]; then
+      skill_fm_name=$(awk '
+        NR == 1 && $0 == "---" { in_front = 1; next }
+        in_front == 1 && $0 == "---" { exit }
+        in_front == 1 && $0 ~ /^name:/ {
+          sub(/^name:[[:space:]]*/, "");
+          gsub(/[[:space:]]+$/, "");
+          print;
+          exit
+        }
+      ' "$ROOT/skills/$skill_name/SKILL.md")
+      if [[ -n "$skill_fm_name" && "$skill_fm_name" != "$skill_name" ]]; then
+        report WARNING SKILL_NAME_MISMATCH "skills/$skill_name/SKILL.md" \
+          "frontmatter name '$skill_fm_name' does not match directory '$skill_name'"
+      fi
+    fi
+  done <<<"$SKILL_DIRS"
 fi
 
 if ((RTD_ROOT_CONFIG == 1)) && [[ "$RTD_DOC_DIRS" != $'\n' ]]; then
@@ -378,6 +481,11 @@ while IFS= read -r rtd_dir; do
     if git -C "$ROOT" check-ignore --no-index -q "$rtd_dir/$rtd_probe"; then
       report WARNING RTD_DOCS_IGNORED "$rtd_dir/$rtd_probe" \
         "Read the Docs source path is ignored by gitignore; negate docs/<lang>/ rules"
+    fi
+    if ! git -C "$ROOT" ls-files --error-unmatch "$rtd_dir/$rtd_probe" \
+      >/dev/null 2>&1; then
+      report WARNING RTD_SOURCE_MISSING "$rtd_dir/$rtd_probe" \
+        "Read the Docs language directory requires conf.py, index.rst, and requirements.txt"
     fi
   done
 done <<<"$RTD_DOC_DIRS"

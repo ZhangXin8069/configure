@@ -26,7 +26,8 @@ make_repo() {
 complex="$TMP_ROOT/PyQCU"
 make_repo "$complex"
 mkdir -p "$complex/pyqcu" "$complex/docs" "$complex/logs" "$complex/Misc"
-printf '' >"$complex/README.md"
+printf '# PyQCU\n' >"$complex/README.md"
+printf 'guide.txt\n' >"$complex/docs/AGENTS.md"
 printf '' >"$complex/pyqcu/GoodName.py"
 printf '' >"$complex/pyqcu/dev26_1_solver.py"
 printf '' >"$complex/pyqcu/test_bad.py"
@@ -82,7 +83,8 @@ make_repo "$simple"
 for dir in bin lib data docs logs refer skills hooks plugins tools static; do
   mkdir -p "$simple/$dir"
 done
-printf '' >"$simple/README.md"
+printf '# configure\n' >"$simple/README.md"
+printf 'task.md\n' >"$simple/docs/AGENTS.md"
 printf '' >"$simple/bin/agent-dispatch.sh"
 printf '' >"$simple/bin/agent.test.sh"
 printf '' >"$simple/lib/env.sh"
@@ -126,7 +128,7 @@ simple_output=$("$AUDIT" --root "$simple" --strict 2>/dev/null)
 rtd_repo="$TMP_ROOT/PyRTD"
 make_repo "$rtd_repo"
 mkdir -p "$rtd_repo/pyrtd" "$rtd_repo/docs/en/guide" "$rtd_repo/logs"
-printf '' >"$rtd_repo/README.md"
+printf '# PyRTD\n' >"$rtd_repo/README.md"
 printf '' >"$rtd_repo/pyrtd/__init__.py"
 printf 'version: 2\n' >"$rtd_repo/docs/en/.readthedocs.yaml"
 printf '' >"$rtd_repo/docs/en/conf.py"
@@ -138,6 +140,16 @@ git -C "$rtd_repo" add -f .
 
 rtd_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
 [[ -z "$rtd_output" ]] || fail "compliant RTD fixture should pass audit"
+
+git -C "$rtd_repo" rm -q -f --cached docs/en/conf.py
+set +e
+rtd_missing_output=$("$AUDIT" --root "$rtd_repo" --strict 2>/dev/null)
+rtd_missing_status=$?
+set -e
+[[ "$rtd_missing_status" -eq 1 ]] || fail "incomplete RTD source should fail strict audit"
+grep -q $'^WARNING\tRTD_SOURCE_MISSING\tdocs/en/conf.py\t' <<<"$rtd_missing_output" ||
+  fail "missing RTD_SOURCE_MISSING finding"
+git -C "$rtd_repo" add -- docs/en/conf.py
 
 printf 'version: 2\n' >"$rtd_repo/.readthedocs.yaml"
 git -C "$rtd_repo" add -- .readthedocs.yaml
@@ -171,6 +183,29 @@ set -e
 [[ "$readme_missing_status" -eq 1 ]] || fail "missing root README should fail strict audit"
 grep -q $'^WARNING\tREADME_MISSING\tREADME.md\t' <<<"$readme_missing_output" ||
   fail "missing README_MISSING finding"
+
+signals_repo="$TMP_ROOT/SignalsLib"
+make_repo "$signals_repo"
+mkdir -p "$signals_repo/docs" "$signals_repo/skills/demo"
+printf '' >"$signals_repo/README.md"
+printf '# a\n' >"$signals_repo/docs/a.md"
+printf -- '---\nname: wrong\n---\n' >"$signals_repo/skills/demo/SKILL.md"
+git -C "$signals_repo" add -f .
+set +e
+signals_output=$("$AUDIT" --root "$signals_repo" --strict 2>/dev/null)
+signals_status=$?
+set -e
+[[ "$signals_status" -eq 1 ]] || fail "signal fixture should fail strict audit"
+grep -q $'^WARNING\tREADME_EMPTY\tREADME.md\t' <<<"$signals_output" ||
+  fail "missing README_EMPTY finding"
+grep -q $'^WARNING\tDOC_INDEX_MISSING\tdocs/AGENTS.md\t' <<<"$signals_output" ||
+  fail "missing DOC_INDEX_MISSING finding"
+grep -q $'^WARNING\tSKILLS_INDEX_MISSING\tskills/AGENTS.md\t' <<<"$signals_output" ||
+  fail "missing SKILLS_INDEX_MISSING finding"
+grep -q $'^WARNING\tSKILL_FILES_MISSING\tskills/demo\t' <<<"$signals_output" ||
+  fail "missing SKILL_FILES_MISSING finding"
+grep -q $'^WARNING\tSKILL_NAME_MISMATCH\tskills/demo/SKILL.md\t' <<<"$signals_output" ||
+  fail "missing SKILL_NAME_MISMATCH finding"
 
 data_repo="$TMP_ROOT/data-tracking-repo"
 make_repo "$data_repo"
@@ -256,7 +291,7 @@ printf '# Sources\n\n- https://example.invalid/team/FakeSub.git\n' \
 printf '' >"$reference_repo/refer/git-rep/Vendored/docs/analy.tex"
 printf '' >"$reference_repo/refer/git-rep/Vendored/docs/pure.pdf"
 printf 'anchor\n' >"$reference_repo/anchor.txt"
-printf '' >"$reference_repo/README.md"
+printf '# reference\n' >"$reference_repo/README.md"
 git -C "$reference_repo" add anchor.txt README.md
 git -C "$reference_repo" commit -qm init
 anchor_sha=$(git -C "$reference_repo" rev-parse HEAD)
