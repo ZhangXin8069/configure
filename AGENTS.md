@@ -104,10 +104,11 @@
 - 文档与日志：`docs/` 允许 Markdown、TeX、PDF、图片及生成的 `docs/.gitignore` 控制文件；
   `logs/` 允许 `AGENTS.md`、生成的 `logs/.gitignore` 和 `log/json/tsv/csv/txt`，agent 日志使用
   `vYYYYMMDD[HH[MM[SS]]].txt` 或对应连字符格式。
-- 文档与注释：第一方代码注释与 docstring 面向开发者，复杂库统一规范英文；`docs/`、`logs/`、
-  `skills/` 正文中文；README 第一屏为用户契约、开发材料后置，面向用户资料中英文并行；
-  Read the Docs 等多语言站点采用 per-language 配置并纳入 `-W` 与示例断言构建门；历史日志
-  原件按只读存档保留原文。
+- 文档与注释：用户（user，发布包/公开入口使用者）只读 README 与文档站点，开发者（developer，
+  源码/技能/文档维护者）读代码注释、`docs/`、`logs/`、`skills/`；第一方代码注释与 docstring
+  面向开发者，complex库统一规范英文；`docs/`、`logs/`、`skills/` 正文中文；README 第一屏为
+  用户契约、开发材料后置，面向用户资料中英文并行；Read the Docs 等多语言站点采用
+  per-language 配置并纳入 `-W` 与示例断言构建门；历史日志原件按只读存档保留原文。
 - 数据与缓存：`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`；任意层级 `.cache/` 与
   `__pycache__/` 必须忽略，不能因后缀白名单重新进入 Git；`data/cache/**` 零例外。
 - 固定快照：`skills/form/references/source-snapshots/**` 保留上游名称、权限、blob 和软链接；

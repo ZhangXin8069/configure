@@ -48,7 +48,7 @@
 | 对象 | 规则 | 明显示例 |
 |---|---|---|
 | 包/子包 | 全小写，按计算域分域 | `pyqcd/{lattice,analysis,operator,pipeline,testing}` |
-| 私有模块 | 复杂库内前缀 `_` | `_gamma.py`、`_disconnected.py` |
+| 私有模块 | complex库内前缀 `_` | `_gamma.py`、`_disconnected.py` |
 | 公共导出 | `__init__.py` 显式 re-export，并用 `__all__` 固定接口 | `lattice/__init__.py` |
 | 私有函数 | `_snake_case` | `_two`、`_validate_tseps` |
 | 公共函数 | 默认 `snake_case`；领域量开头的接口可保留工程惯用写法 | `cg_coefficient`、`SU2combine` |

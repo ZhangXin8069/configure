@@ -8,8 +8,8 @@
 | `logs/` | `AGENTS.md` 索引、生成的 `.gitignore`、任务需求单、agent 三态时间戳日志、`log/json/tsv/csv/txt` 工具/历史日志 | 检查 `vYYYYMMDD[HH[MM[SS]]].txt` 命名；清理候选先查引用，保留用户历史日志 |
 | `data/` | 本地运行时 runs、hooks、cache、会话/数据库、shell 快照与模型缓存 | Git 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`；其余内容由双层忽略规则排除 |
 | `refer/git-rep/` | Git 参考子库（submodule）、`README.md` 来源/致谢、`docs/` 本库分析文档 | 子库工作树保持上游状态；普通拷贝先迁移 docs 再重建为 submodule |
-| `<lowercase-repo>/testing/` | 复杂库测试代码与调用脚本 | 按功能组织；通用测试合并后保留默认可运行入口 |
-| 简单库功能目录 | `*.test.sh` 与简单 smoke 测试 | 清理失败实验与重复脚本，保留可复用回归 |
+| `<lowercase-repo>/testing/` | complex库测试代码与调用脚本 | 按功能组织；通用测试合并后保留默认可运行入口 |
+| simple库功能目录 | `*.test.sh` 与简单 smoke 测试 | 清理失败实验与重复脚本，保留可复用回归 |
 
 `data/.gitignore` 应至少包含：
 

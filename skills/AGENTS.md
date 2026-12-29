@@ -6,12 +6,12 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 
 - `analy/references/analysis-framework.md`：具体工作主题的代码/物理 15 步分析框架。
 - `analy/references/report-guide.md`：分析报告主线、色彩、防溢出、交付检查与示例。
-- `form/references/naming-and-layout.md`：语言/构件命名矩阵、简单库与复杂库规则、目录白名单。
+- `form/references/naming-and-layout.md`：语言/构件命名矩阵、simple库与complex库规则、目录白名单。
 - `form/references/observed-conventions.md`：固定明文快照中可直接验证的多语言格式规则。
 - `form/references/source-snapshots/README.md`：四个范例 URL 的提交、明文快照、排除项与哈希索引。
 - `form/references/git-artifacts-and-workflow.md`：交付目录、任务清理、Git 流程和本地特化模板。
 - `form/references/documentation-and-comments.md`：注释/文档语言分层、README 用户契约结构、Read the Docs/Sphinx 站点配置与构建门。
-- `form/references/large-project-framework.md`：复杂库根文件白名单、docs/logs/tag 生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数与审计豁免登记。
+- `form/references/complex-project-framework.md`：complex库根文件白名单、docs/logs/tag 生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数与审计豁免登记。
 - `form/scripts/form-audit.sh`：只读的仓库路径布局与命名基线审计。
 - `form/scripts/form-snapshot-verify.sh`：离线快照完整性、排除项和符号链接校验。
 - `form/scripts/form-scripts.test.sh`：审计脚本与快照校验脚本的合成仓库自测。
@@ -155,7 +155,7 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 | `follow-up` | 先压缩再分发，行动项可执行、状态与动作分离、跨会话可续 | 周报、交接、复盘、行动项清单 |
 | `dispatch` | 优先 `agent-dispatch.sh --task --json`，默认继承父 launcher/provider/model/strength；并行派发纪律（2+ 独立任务拆域、同消息派发=并行）；代理指令四要素；整合验证不豁免；派发失败复用当前启动链重试，最终串行降级 | 多独立任务的并行提速；派发子代理时的指令构造与整合纪律 |
 | `team` | 状态机 + worker 隔离 + 能力匹配 + 单文件单写者/只读审查者 + 健康检查 + 失败重派；优先 `agent-dispatch.sh` 且默认继承父设置，派发链失败复用当前 agent 启动方式并最终串行 | 长流程、多 worker 协作、模型/工具能力选择、重派和收敛收尾场景 |
-| `form` | 规则先于范例；参考 URL 固化为可校验明文快照；参考 Git 库以 submodule 放入 `refer/git-rep` 且 README 记录来源/致谢、分析文档集中 `refer/git-rep/docs`；简单库/复杂库分类；语言×构件命名矩阵；名称简短且语义完整；`AGENTS.md` 为唯一 agent 规则文件名且双文件须语义合并；Git 标签名仅作版本引用、禁止进入路径或标识符；目录白名单；`logs/AGENTS.md` 与三态时间戳日志命名审计；只读冲突表→较高权限整改→功能复现；docs/logs/data/testing 分域；注释/文档语言分层、README 用户契约与开发材料分离、Read the Docs per-language 配置/`-W`/示例断言/双语围栏构建门；复杂库根文件白名单、docs/logs/tag 生命周期、正式/非正式测试端口分层、sdist 白名单与打包闸门、技能索引计数、审计豁免登记；自动布局审计与人工语义命名双闸门；每次运行以标记块同步根 `AGENTS.md` 且目标库原约定优先；提交前阻断超过 `10,000,000` 字节的暂存文件；生成目标库特化 skill；最终执行 diff/init/dev tag | Git 库命名、结构、框架、清洁度和交付格式治理；参考子库布局治理；根规则特化；跨目录大范围重整 |
+| `form` | 规则先于范例；参考 URL 固化为可校验明文快照；参考 Git 库以 submodule 放入 `refer/git-rep` 且 README 记录来源/致谢、分析文档集中 `refer/git-rep/docs`；simple库/complex库分类；语言×构件命名矩阵；名称简短且语义完整；`AGENTS.md` 为唯一 agent 规则文件名且双文件须语义合并；Git 标签名仅作版本引用、禁止进入路径或标识符；目录白名单；`logs/AGENTS.md` 与三态时间戳日志命名审计；只读冲突表→较高权限整改→功能复现；docs/logs/data/testing 分域；注释/文档语言分层、README 用户契约与开发材料分离、Read the Docs per-language 配置/`-W`/示例断言/双语围栏构建门；complex库根文件白名单、docs/logs/tag 生命周期、正式/非正式测试端口分层、sdist 白名单与打包闸门、技能索引计数、审计豁免登记；自动布局审计与人工语义命名双闸门；每次运行以标记块同步根 `AGENTS.md` 且目标库原约定优先；提交前阻断超过 `10,000,000` 字节的暂存文件；生成目标库特化 skill；最终执行 diff/init/dev tag | Git 库命名、结构、框架、清洁度和交付格式治理；参考子库布局治理；根规则特化；跨目录大范围重整 |
 | `up` | 强制首步刷新网络参考源（canonical URL、排序参数、回退入口、最近验证、待复核）；四树基线（skills/tools/hooks/plugins）；GitHub/Gitee/GitLab/Codeberg 多源与 star 热榜 + awesome-opencode 生态清单；API→网页重试降级；候选固定 ref/许可证/哈希/测试/决策留痕；差距分析；插件推荐与一键安装器（按 harness 分支 Codex/opencode，manifest、marketplace、profile、dry-run、幂等验证）；单轮证据约束自我进化；三查与双目录同步 | agent 配置库的持续更新；对照多平台最佳实践与热榜候选；安全登记和安装外部插件；把可复现经验写回 up |
 | `monitor` | 只读观测层：一个目标一个观察者（起前查重、换班先停旧的）、哨兵必须是“可判定的空”（排除 `qcu_opt_base` 这类长期 PENDING 的无关作业）、monitor 退出码与目标状态分离、用 `shell_output` 的 `wait` 三态替代循环轮询、check due 只是提醒不含输出、按作业 ID 或 `-J` JSON 匹配以规避截断名 | 长任务/调度器作业/数据进度的等待与健康观察；监控换班与重复 monitor 清理；任何“等外部进程结束再继续”的场景 |
 | `absorb` | Git 新增外来内容全量清单（提交/暂存/未跟踪/gitlink/符号链接）；provenance/license 硬门槛；缺陷与正向价值双栏分析；keep/adapt/reference-only/reject 吸收矩阵；隔离测试、适配回归与证据化优化 | vendored/third-party 导入、外部 skill 或算法吸收、安全合并与拒收闭环 |
@@ -183,7 +183,7 @@ agent 技能库。每个技能一个子目录，内含 `SKILL.md`（frontmatter 
 | `make` | 项目生成：生成对象为用户指定的项目，按需编排本目录全部相关技能并明确核心链（init/diff/analy/plan→最小改动实现→test→debug/optim→diff→init/tag/log），其余技能按任务接入，细节要求为所有相关技能的汇总|
 | `skill-creator` | 技能创建与优化：意图捕获→草稿→测试评估→迭代→触发描述优化；遵循分级披露（SKILL.md 精简、references 拆分）、解释 why 而非堆 MUST、触发描述写"何时使用"；吸收 Anthropic 官方 skill-creator 与 Agent Skills 规范|
 | `conf-refer-skill` | 技能发现与外部参考技能直调双模式：用户未限定仅本地时，盘点/列出/查找/比较某领域可用 skill 自动覆盖本地与 `$CONFIGURE_ROOT/refer/git-rep/**/*skills`，发现模式只读候选与摘要并跳过执行；执行模式按显式路径、仓库和语义匹配选择，完整读取外部 `SKILL.md` 原地执行，不复制安装；对占位符、工具名、相对资源、权限、Git 和输出契约做最小适配；处理同名镜像、越界/断链/循环链接、TOCTOU 读取边界、frontmatter 控制字符、缺失依赖与最多 3 层递归；以来源—动作—状态账本、触发查询、广域发现用例和有/无技能用例报告选择、适配和验证证据 |
-| `form` | Git 库格式治理：固定并校验参考 URL 的离线明文快照，`refer/git-rep` 参考子库以 submodule 引入、README 记录来源/致谢、分析文档集中 `docs/`，普通拷贝先迁移后重建；用 `form-audit.sh` 检查目录/文件布局、参考子库元数据与文档位置、`AGENT.md` 单数名、`logs/AGENTS.md`、agent 三态时间戳日志、标签形路径、根 README 与 RTD 配置/忽略布局，人工判定函数/变量/对象语义命名、标签边界、注释/文档语言分层、README 用户契约、RTD 构建门与复杂库框架（tag 生命周期、测试端口分层、sdist 白名单、技能索引计数、豁免登记）；执行只读冲突表与较高权限整改，将双文件有效规则合并到 `AGENTS.md` 后删除单数文件，维护 docs/logs/data/testing 和框架入口，复现功能，用 `form-agents-sync.sh` 幂等同步根 `AGENTS.md` 规则且原约定优先，生成目标库特化 skill；提交前用 `form-large-files-check.sh` 阻断超过 10,000,000 字节的暂存文件，最后执行 diff/init/dev tag |
+| `form` | Git 库格式治理：固定并校验参考 URL 的离线明文快照，`refer/git-rep` 参考子库以 submodule 引入、README 记录来源/致谢、分析文档集中 `docs/`，普通拷贝先迁移后重建；用 `form-audit.sh` 检查目录/文件布局、参考子库元数据与文档位置、`AGENT.md` 单数名、`logs/AGENTS.md`、agent 三态时间戳日志、标签形路径、根 README 与 RTD 配置/忽略布局，人工判定函数/变量/对象语义命名、标签边界、注释/文档语言分层、README 用户契约、RTD 构建门与complex库框架（tag 生命周期、测试端口分层、sdist 白名单、技能索引计数、豁免登记）；执行只读冲突表与较高权限整改，将双文件有效规则合并到 `AGENTS.md` 后删除单数文件，维护 docs/logs/data/testing 和框架入口，复现功能，用 `form-agents-sync.sh` 幂等同步根 `AGENTS.md` 规则且原约定优先，生成目标库特化 skill；提交前用 `form-large-files-check.sh` 阻断超过 10,000,000 字节的暂存文件，最后执行 diff/init/dev tag |
 | `plan` | 实现计划编写：为多步骤任务编写可执行计划——文件结构设计→任务分解（bite-sized、每任务独立测试周期）→无占位符（禁 TBD/TODO）→自审（覆盖/占位符/一致性）；优先 agent-dispatch.sh，派发失败时回到本会话内联执行；吸收 obra/superpowers writing-plans 方法论，计划存 `docs/plans/`|
 | `all` | 全流程收敛编排（元技能）：解析任务→技能编排矩阵判定所需技能集合→反复调用本目录技能（init/tag/debug/optim/diff/analy/pure/report/log/rule/test/plan/make/skill-creator/conf-refer-skill/form/brainstorm/tdd/review/dispatch/up/go-on/auto）循环迭代直至收敛为最佳（通过标准全达成/收益<5%/连续两轮无变化/用户终止四判据硬闸门），迭代守卫默认最大 5 轮、一轮一动作、失效模式转向（振荡/扩张/低质平台→换方案不加轮）；dispatch 失败按启动链重试后串行；收尾默认执行常驻 rule 门控与 log 归档；生成类任务首轮复用 make，单步任务转对应技能|
 | `up` | agent 配置升级：每次先刷新网络参考源条目（URL/排序/回退/最近验证，避免落后与缺失）→扫描 Git 根目录 `skills/tools/hooks/plugins` 四树并优先复用 `tools/configure-check.sh` 基线→GitHub/Gitee/GitLab/Codeberg 多源最佳实践与 star 热榜（API→网页重试降级）+ awesome-opencode 生态清单（`up/references/awesome-opencode.md`）→差距表→优化/补充/新增/debug→检查器 `FAIL` 先归因为规则误判或文件缺陷并以回归测试修正→插件推荐与一键安装器（按 harness 分支：Codex marketplace / opencode `opencode plugin`+plugin 数组；profile、dry-run、安全复用/fail-closed）→up 自身单轮证据约束进化（继承用户时间/资源上限）→内部三查（调用链/互鉴/技能表）与 `.opencode/skills` 双目录同步→验证闭环（含技能表/互鉴表列数一致性）→收敛；外部借鉴记录网站、仓库/技能名、固定 ref、许可证、哈希、测试、采纳决策与 URL |

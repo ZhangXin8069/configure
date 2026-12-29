@@ -17,7 +17,7 @@ metadata:
 
 遵循当前目录 `AGENTS.md`「技能执行公共契约」；仅按需读取技能正文与 reference。
 
-把目标 Git 库整理成可持续维护的统一格式：先判定简单库或复杂库，再核对命名、框架、
+把目标 Git 库整理成可持续维护的统一格式：先判定simple库或complex库，再核对命名、框架、
 目录职责和 Git 交付流程，形成全库冲突表，按批准后的批次整改，最后通过功能复现与
 `~diff → ~init → ~tag(dev)` 收尾。
 
@@ -49,13 +49,13 @@ metadata:
   `scripts/form-audit.sh --root /root/configure --strict --quiet` 和
   `scripts/form-snapshot-verify.sh --quiet`；涉及 Git 提交时另运行
   `scripts/form-data-tracking-check.sh --root /root/configure --quiet`。
-- 简单库默认不套用复杂库的 RTD 多语言站点、sdist 测试端口分层与打包白名单；复杂库任务按 `references/documentation-and-comments.md` 与 `references/large-project-framework.md` 审计。
+- simple库默认不套用complex库的 RTD 多语言站点、sdist 测试端口分层与打包白名单；complex库任务按 `references/documentation-and-comments.md` 与 `references/complex-project-framework.md` 审计。
 
 ## 核心原则
 
 1. **规则先于范例**：用户明确规则 > 目标库已有特化规则 > 本 skill 通用规则 > 参考库范例。
    远程链接不可访问时仍可依明文规则工作，不因示例失效而停止。
-2. **先分类再命名**：先识别语言族、构件类型和简单库/复杂库，再套用命名法；直接批量小写
+2. **先分类再命名**：先识别语言族、构件类型和simple库/complex库，再套用命名法；直接批量小写
    会破坏单位矩阵 `'I'`、路径变量 `_SRC`、领域缩写和简短自然词等有意义例外。
 3. **语义可读优先**：所有名称应短、准确、无歧义，并在最短长度内承载最大实际意义。
    驼峰、下划线、点划分和 `-` 连接符是表达层级关系的工具，不是机械格式化目标。
@@ -82,7 +82,7 @@ metadata:
 11. **参考库与自有内容分离**：参考 Git 库以 submodule 引入，路径为 `refer/git-rep/<name>`；
     本库对参考库的分析文档统一放 `refer/git-rep/docs/`，来源、用途和致谢写入
     `refer/git-rep/README.md`。不得把参考库整树拷贝进主库，也不得把本库文档写进子库工作树。
-12. **文档分层与用户契约**：README 第一屏只放用户契约（定位、安装、验证、状态语义、文档/仓库/许可证），开发材料后置；代码注释/docstring 面向开发者，`docs/`、`logs/`、`skills/` 正文中文为主，README 与文档站点中英并行；Read the Docs 配置、`-W` 构建、示例断言与双语围栏一致性纳入验收，网页侧步骤列为外部未验证项。
+12. **文档分层与用户契约**：用户（user，发布包/公开入口使用者）只读 README 与文档站点，开发者（developer，源码/技能/文档维护者）读代码注释、`docs/`、`logs/`、`skills/`；README 第一屏只放用户契约（定位、安装、验证、状态语义、文档/仓库/许可证），开发材料后置；代码注释/docstring 面向开发者，`docs/`、`logs/`、`skills/` 正文中文为主，README 与文档站点中英并行；Read the Docs 配置、`-W` 构建、示例断言与双语围栏一致性纳入验收，网页侧步骤列为外部未验证项。
 
 ## Git 检查
 
@@ -115,13 +115,13 @@ metadata:
 ## 参考文件
 
 - `references/naming-and-layout.md`：名称质量、Git 标签边界、语言/构件命名矩阵、
-  `logs/` 日志命名、文件夹白名单、参考 Git 子库布局、简单库与复杂库规则。
+  `logs/` 日志命名、文件夹白名单、参考 Git 子库布局、simple库与complex库规则。
 - `references/observed-conventions.md`：从固定明文快照归纳的 C++/Python/Bash/静态前端规则。
 - `references/source-snapshots/README.md`：四个参考 URL 的提交、文件清单、排除项和校验方式。
 - `references/git-artifacts-and-workflow.md`：目录职责、参考子库交付、清理边界、提交消息、
   验收和本地特化模板。
 - `references/documentation-and-comments.md`：注释/文档语言分层、README 用户契约、Read the Docs/Sphinx 站点结构与配置及构建门（per-language 双站、七节页面与 `index.rst` toctree、`conf.py`/依赖、`-W`、示例断言、双语围栏、版本同步点）；涉及 README、文档站点或注释语言时读取。
-- `references/large-project-framework.md`：复杂库根文件白名单、跨目录单一权威实体、docs/logs/tag 报告生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数和审计豁免登记；复杂库任务或涉及发布文件、日志归档、测试分层时读取。
+- `references/complex-project-framework.md`：complex库根文件白名单、跨目录单一权威实体、docs/logs/tag 报告生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数和审计豁免登记；complex库任务或涉及发布文件、日志归档、测试分层时读取。
 - `scripts/form-audit.sh`：只读检查已跟踪路径的顶层目录、代码文件名、docs/logs/data、测试位置、
   `env.sh` URL 凭据、根 README、RTD 配置/忽略布局和 `refer/git-rep` 子库/README/docs 基线。
 - `scripts/form-agents-sync.sh`：把与目标库相关的 form 规则写入根 `AGENTS.md`
@@ -134,7 +134,7 @@ metadata:
 
 执行命名或目录审计前读取第一个和第二个；需要核对参考原义、提交或例外证据时读取第三个。
 涉及清理、Git 交付、文档/日志/数据/测试或根 `AGENTS.md` 特化时读取第四个。涉及 README、
-Read the Docs/Sphinx 站点或注释语言时读取第五个；复杂库框架、发布文件或测试分层时读取第六个。
+Read the Docs/Sphinx 站点或注释语言时读取第五个；complex库框架、发布文件或测试分层时读取第六个。
 脚本只提供确定性基线信号，函数、变量、对象和公开接口的语义命名仍须按规则人工判断。
 
 ## 工作流程
@@ -155,7 +155,7 @@ git status --short --branch
 git tag --list --sort=-creatordate | head -n 10
 ```
 
-2. 按名称含大写字母判定复杂库，否则为简单库；用户明确指定时以其指定为准。
+2. 按名称含大写字母判定complex库，否则为simple库；用户明确指定时以其指定为准。
 3. 统计语言树和文件类型，映射为 `cpp`、`python`、`bash` 或 `other`；混合库允许并存，
    但每个目录必须能说明主导语言。
 4. 输出一句任务定义：目标库、库类型、主要语言、整改范围、功能复现入口和停止条件。
@@ -227,7 +227,7 @@ FORM_SKILL_DIR=${FORM_SKILL_DIR:-skills/form}
 ```
 
 9. 运行 `~diff` 查看上一基线以来的改动；若尚未有基线，记录 `git status` 与当前提交作为基线。
-10. 审计文档与复杂库框架：README/注释语言分层、RTD 配置与 `docs/.gitignore` 构建门、docs/logs/tag
+10. 审计文档与complex库框架：README/注释语言分层、RTD 配置与 `docs/.gitignore` 构建门、docs/logs/tag
     生命周期、测试端口分层、sdist 白名单、技能索引计数与豁免登记；按参考文件读取分支读取对应
     reference。
 
@@ -275,7 +275,7 @@ rg -n --hidden --glob '!.git/**' '旧名称|OldName|old_name'
 3. `data/` 汇集本地运行时数据；根 `.gitignore` 与 `data/.gitignore` 必须双重排除内容，仅保留
    `.gitignore`、`AGENTS.md` 和 `README.md`。`data/cache/**` 零例外，禁止 `git add -f`，也不得以
    `--exclude '^data/'` 隐藏审计错误。
-4. 复杂库测试归入小写库名下的 `testing/`，简单库测试可保留在功能目录并采用
+4. complex库测试归入小写库名下的 `testing/`，simple库测试可保留在功能目录并采用
    `*.test.sh` 一类“小写点划分”入口；合并后的通用测试必须附可直接调用的脚本。
 5. 测试入口应具备完整默认值，优先无参数即可运行；参数只用于覆盖默认行为。
 6. 所有删除先展示候选、Git 保护状态和恢复命令；计划已列明且调用为 `~form` 时按较高权限
@@ -441,8 +441,8 @@ FORM_SKILL_DIR=${FORM_SKILL_DIR:-skills/form}
 | 交付目录 | docs/logs/data/testing 清单、`AGENTS.md` 索引、`v*` 日志命名审计 | 内容类型、日志命名、索引位置和职责符合边界 |
 | 参考子库 | `git ls-files -s`、`.gitmodules`、`git submodule status`、README、`refer/git-rep/docs` | 每个参考目录为 `160000` gitlink；README 有来源/致谢；本库分析文档只在 `refer/git-rep/docs/`；无普通拷贝残留 |
 | 根规则同步 | `form-agents-sync.sh --check`、根规则文件 diff | 标记块存在且为当前版本；块外本地约定逐字保留；冲突项以本地原约定为准 |
-| 文档与注释 | README 结构与双语链接、RTD 配置/`-W`/示例门输出、注释语言抽样 | 本地可验证项通过；外部 RTD 网页步骤标未验证；复杂库代码注释符合登记语言 |
-| 复杂库框架 | 测试端口分层、sdist 闸门、技能索引计数、豁免登记证据 | 各项有命令/文件证据，未验证项明确 |
+| 文档与注释 | README 结构与双语链接、RTD 配置/`-W`/示例门输出、注释语言抽样 | 本地可验证项通过；外部 RTD 网页步骤标未验证；complex库代码注释符合登记语言 |
+| complex库框架 | 测试端口分层、sdist 闸门、技能索引计数、豁免登记证据 | 各项有命令/文件证据，未验证项明确 |
 | 功能复现 | 构建、测试、主入口冒烟命令与退出码 | 整改前后同一验证集通过；缺口明确写出 |
 | 数据边界 | `form-data-tracking-check.sh` 输出与退出码 | `data/` 仅跟踪三个契约文件，`data/cache/**` 始终被忽略 |
 | 大文件闸门 | `form-large-files-check.sh` 输出与退出码 | 暂存新增、修改、复制或重命名文件均不超过 `10,000,000` 字节；命中时本批次未提交 |
@@ -477,7 +477,7 @@ FORM_SKILL_DIR=${FORM_SKILL_DIR:-skills/form}
 | 标签或远程对象漂移 | 停止自动修正，交 `tag` 技能检查，不擅自改写已推送对象 |
 | RTD 构建 `success=false`/`duration=0` | 先查 tracked revision 的 `.readthedocs.yaml` 与 `docs/.gitignore` 是否忽略语言目录，再查 Sphinx |
 | 双语围栏或示例断言失败 | 围栏内字节两侧保持一致；补 `assert ` 或显式 `# docs-skip`，不得掩盖真实失败 |
-| 复杂库 sdist 含非正式测试/二进制/绝对路径 | 修 `MANIFEST.in`/`setup.py`/`.gitignore`，不改检查或期望值 |
+| complex库 sdist 含非正式测试/二进制/绝对路径 | 修 `MANIFEST.in`/`setup.py`/`.gitignore`，不改检查或期望值 |
 | 代码注释语言混杂 | 新改文件按登记语言统一；历史只读归档登记例外，不批量改写 |
 
 ## 注意事项

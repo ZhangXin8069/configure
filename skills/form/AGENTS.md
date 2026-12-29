@@ -19,7 +19,7 @@
 文件被 `docs/.gitignore` 忽略 `RTD_DOCS_IGNORED`），大文件脚本报告超限暂存
 内容，data 脚本强制三个契约文件白名单与 cache 忽略盾，快照脚本校验离线参考。
 `references/documentation-and-comments.md` 固化注释/文档语言分层、README 用户契约结构与
-Read the Docs/Sphinx 站点配置和构建门；`references/large-project-framework.md` 固化复杂库
+Read the Docs/Sphinx 站点配置和构建门；`references/complex-project-framework.md` 固化complex库
 根文件白名单、docs/logs/tag 生命周期、测试端口分层、sdist 白名单与打包闸门、技能索引计数
 和审计豁免登记；任务涉及对应分支时按 `SKILL.md` 指针读取。
 `scripts/form-agents-sync.sh` 只更新根 `AGENTS.md` 的
