@@ -1834,3 +1834,12 @@
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
 
+## dev80 - stage - 2026-12-29 11:19:25 +0800
+- 主任务: dev80 打标与推送（PyQCU form 约定吸收）
+- 日志文件: logs/v202612291119.txt
+- 文件大小: 3296 bytes
+- 触发原因: 阶段成果
+- 关键内容: dev80 tag + push；目标 b99bf076；远程分支/标签对象一致
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
